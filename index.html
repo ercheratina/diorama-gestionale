@@ -100,7 +100,7 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
     <h2>Comandi</h2>
     <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Password per i comandi" autocomplete="current-password"><button id="salvaChiave">Sblocca</button></div>
     <div class="vol"><label for="vol">Volume audio <span class="sub">(master MadMapper)</span></label>
-      <input id="vol" type="range" min="0" max="100" step="1" value="100" disabled><b id="volv">–</b></div>
+      <input id="vol" type="range" min="0" max="100" step="1" value="100"><b id="volv">–</b></div>
     <div class="btns" id="btns"></div>
     <div id="msg" class="sub"></div>
   </div>
@@ -239,7 +239,6 @@ const PERICOLO = ['riavvia_mac','madmapper','router_riavvia'];
 let volAttivo = false;
 function comandi(){
   $('chiaveBox').style.display = chiave ? 'none' : 'flex';
-  $('vol').disabled = !chiave || J.volume == null;
   if (!volAttivo && J.volume != null){ $('vol').value = Math.round(J.volume*100); $('volv').textContent = Math.round(J.volume*100)+'%'; }
   if (J.volume == null) $('volv').textContent = '–';
   $('btns').innerHTML = Object.entries(J.azioni||{}).map(([k,v]) =>
@@ -303,6 +302,8 @@ async function inviaVolume(v){
 }
 $('vol').addEventListener('input', e => { volAttivo = true; $('volv').textContent = e.target.value + '%'; });
 $('vol').addEventListener('change', e => { const v = +e.target.value/100;
+  if (!chiave){ volAttivo = false; if (J && J.volume != null){ e.target.value = Math.round(J.volume*100); $('volv').textContent = e.target.value+'%'; }
+    $('msg').textContent = '🔒 Per cambiare il volume scrivi prima la password qui sopra e premi Sblocca.'; $('chiave').focus(); return; }
   if (J && J.volume != null && Math.abs(v - J.volume) > 0.3 && v > J.volume && !confirm('Alzare il volume a ' + e.target.value + '%?')){ volAttivo=false; comandi(); return; }
   inviaVolume(v); });
 $('salvaChiave').onclick = async () => {
