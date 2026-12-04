@@ -53,6 +53,10 @@ svg text{fill:var(--mute);font-size:11px}
 .chiave{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .chiave input{flex:1;min-width:200px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit}
 .chiave button{border:0;background:var(--btn);color:var(--btnink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+.vol{display:grid;grid-template-columns:auto 1fr 52px;gap:14px;align-items:center;margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.vol label{font-size:14px;font-weight:600} .vol b{text-align:right;font-variant-numeric:tabular-nums}
+.vol input{width:100%;accent-color:var(--lat);height:28px} .vol input:disabled{opacity:.4}
+@media (max-width:520px){ .vol{grid-template-columns:1fr 52px} .vol label{grid-column:1/-1} }
 #msg{font-size:13px;margin-top:10px;min-height:18px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:first-child{white-space:nowrap;color:var(--mute);width:1%}
@@ -95,6 +99,8 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
   <div class="card">
     <h2>Comandi</h2>
     <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Password per i comandi" autocomplete="current-password"><button id="salvaChiave">Sblocca</button></div>
+    <div class="vol"><label for="vol">Volume audio <span class="sub">(master MadMapper)</span></label>
+      <input id="vol" type="range" min="0" max="100" step="1" value="100" disabled><b id="volv">–</b></div>
     <div class="btns" id="btns"></div>
     <div id="msg" class="sub"></div>
   </div>
@@ -230,8 +236,12 @@ function resoconto(){
 }
 
 const PERICOLO = ['riavvia_mac','madmapper','router_riavvia'];
+let volAttivo = false;
 function comandi(){
   $('chiaveBox').style.display = chiave ? 'none' : 'flex';
+  $('vol').disabled = !chiave || J.volume == null;
+  if (!volAttivo && J.volume != null){ $('vol').value = Math.round(J.volume*100); $('volv').textContent = Math.round(J.volume*100)+'%'; }
+  if (J.volume == null) $('volv').textContent = '–';
   $('btns').innerHTML = Object.entries(J.azioni||{}).map(([k,v]) =>
     `<button data-az="${k}" class="${PERICOLO.includes(k)?'pericolo':''}" ${chiave?'':'disabled'}>${esc(v)}</button>`).join('')
     + (chiave ? '<button id="esci" style="opacity:.7">Blocca i comandi su questo dispositivo</button>' : '');
@@ -271,6 +281,30 @@ $('btns').addEventListener('click', async e => {
     }, 4000);
   } catch(err){ msg.textContent = 'Non inviato: ' + err.message; delete msg.dataset.lock; }
 });
+async function inviaVolume(v){
+  const msg = $('msg'); msg.dataset.lock = 1; msg.textContent = 'Volume ' + Math.round(v*100) + '%: invio…';
+  try {
+    const c = {tipo:'comando', azione:'volume', id:Math.random().toString(36).slice(2,12), quando:Date.now(), valore:v.toFixed(2)};
+    c.firma = await firma(chiave, `${c.azione}|${c.id}|${c.quando}|${c.valore}`);
+    const r = await fetch('https://ntfy.sh/'+TOPIC, {method:'POST', body:JSON.stringify(c)});
+    if (!r.ok) throw new Error('servizio comandi: '+r.status);
+    const inviato = (await r.json()).id; let n = 0;
+    msg.textContent = 'Volume ' + Math.round(v*100) + '%: inviato, il Mac lo applica entro 30 secondi…';
+    const iv = setInterval(async () => {
+      if (++n > 30){ clearInterval(iv); volAttivo = false; msg.textContent += ' (nessuna risposta)'; delete msg.dataset.lock; return; }
+      try {
+        const t = await (await fetch(`https://ntfy.sh/${TOPIC}/json?poll=1&since=${inviato}`)).text();
+        for (const riga of t.split('\n')){ if (!riga.trim()) continue; let x; try { x = JSON.parse(JSON.parse(riga).message); } catch(_){ continue; }
+          if (x.tipo==='esito' && x.id===c.id && x.fine){ clearInterval(iv); volAttivo = false; delete msg.dataset.lock;
+            msg.textContent = '✓ ' + x.testo; if (x.volume != null){ $('vol').value = Math.round(x.volume*100); $('volv').textContent = Math.round(x.volume*100)+'%'; if (J) J.volume = x.volume; } } }
+      } catch(_){}
+    }, 3000);
+  } catch(err){ volAttivo = false; delete msg.dataset.lock; msg.textContent = 'Volume non inviato: ' + err.message; }
+}
+$('vol').addEventListener('input', e => { volAttivo = true; $('volv').textContent = e.target.value + '%'; });
+$('vol').addEventListener('change', e => { const v = +e.target.value/100;
+  if (J && J.volume != null && Math.abs(v - J.volume) > 0.3 && v > J.volume && !confirm('Alzare il volume a ' + e.target.value + '%?')){ volAttivo=false; comandi(); return; }
+  inviaVolume(v); });
 $('salvaChiave').onclick = async () => {
   const pw = $('chiave').value; if (!pw) return; $('msg').textContent = 'Controllo…';
   chiave = await derivaChiave(pw); $('chiave').value = '';
