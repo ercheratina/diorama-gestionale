@@ -94,7 +94,7 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
 
   <div class="card">
     <h2>Comandi</h2>
-    <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Chiave (token GitHub) per abilitare i comandi" autocomplete="off"><button id="salvaChiave">Abilita</button></div>
+    <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Password per i comandi" autocomplete="current-password"><button id="salvaChiave">Sblocca</button></div>
     <div class="btns" id="btns"></div>
     <div id="msg" class="sub"></div>
   </div>
@@ -113,7 +113,8 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 // sorgente dati: su github.io legge il ramo 'dati' del repo; in locale legge dati.json accanto
 const gh = (() => { const h = location.hostname.match(/^([^.]+)\.github\.io$/); const r = location.pathname.split('/').filter(Boolean)[0];
   return h && r ? {utente:h[1], repo:r} : null; })();
-let chiave = ''; try { chiave = localStorage.getItem('gest_chiave') || ''; } catch(e){}
+const TOPIC = 'diorama-db100bc361721ba9e270';
+let chiave = ''; try { chiave = localStorage.getItem('gest_k') || ''; } catch(e){}
 let J = null, ore = 24;
 try { ore = +localStorage.getItem('gest_ore') || 24; } catch(e){}
 
@@ -125,11 +126,7 @@ document.addEventListener('mousemove', e => { const t = e.target.closest && e.ta
 async function carica(){
   try{
     let j;
-    if (gh && chiave){
-      const r = await fetch(`https://api.github.com/repos/${gh.utente}/${gh.repo}/contents/dati.json?ref=dati&t=${Date.now()}`,
-        {headers:{Authorization:'Bearer '+chiave, Accept:'application/vnd.github.raw+json'}, cache:'no-store'});
-      if (!r.ok) throw new Error('api '+r.status); j = await r.json();
-    } else {
+    {
       const url = gh ? `https://raw.githubusercontent.com/${gh.utente}/${gh.repo}/dati/dati.json?t=${Date.now()}` : 'dati.json?t='+Date.now();
       j = await (await fetch(url, {cache:'no-store'})).json();
     }
@@ -236,28 +233,52 @@ const PERICOLO = ['riavvia_mac','madmapper','router_riavvia'];
 function comandi(){
   $('chiaveBox').style.display = chiave ? 'none' : 'flex';
   $('btns').innerHTML = Object.entries(J.azioni||{}).map(([k,v]) =>
-    `<button data-az="${k}" class="${PERICOLO.includes(k)?'pericolo':''}" ${chiave&&gh?'':'disabled'}>${esc(v)}</button>`).join('');
-  if (!gh) $('msg').textContent = 'Pagina locale: i comandi funzionano dalla pagina online.';
-  else if (!chiave) $('msg').textContent = 'Chi non ha la chiave vede lo stato ma non può dare comandi.';
+    `<button data-az="${k}" class="${PERICOLO.includes(k)?'pericolo':''}" ${chiave?'':'disabled'}>${esc(v)}</button>`).join('')
+    + (chiave ? '<button id="esci" style="opacity:.7">Blocca i comandi su questo dispositivo</button>' : '');
+  if (!chiave && !$('msg').dataset.lock) $('msg').textContent = 'Chi non ha la password vede lo stato ma non può dare comandi.';
+}
+const hex = b => [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function derivaChiave(pw){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:new TextEncoder().encode('diorama-gestionale'), iterations:150000}, base, 256));
+}
+async function firma(k, testo){
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(k.match(/../g).map(h=>parseInt(h,16))), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(testo)));
 }
 $('btns').addEventListener('click', async e => {
+  if (e.target.closest('#esci')){ chiave=''; try{localStorage.removeItem('gest_k');}catch(_){} comandi(); return; }
   const b = e.target.closest('button[data-az]'); if (!b || b.disabled) return;
   const az = b.dataset.az, nome = J.azioni[az];
   if (!confirm(nome + '?' + (PERICOLO.includes(az) ? '\n\nAttenzione: può interrompere lo show per qualche istante.' : ''))) return;
-  $('msg').textContent = 'Invio…';
+  const msg = $('msg'); msg.dataset.lock = 1; msg.textContent = 'Invio…';
   try {
-    const api = `https://api.github.com/repos/${gh.utente}/${gh.repo}/contents/comandi.json`;
-    const h = {Authorization:'Bearer '+chiave, Accept:'application/vnd.github+json'};
-    let sha; const g = await fetch(api+'?ref=dati&t='+Date.now(), {headers:h, cache:'no-store'}); if (g.ok) sha = (await g.json()).sha;
-    const corpo = {azione:az, id:Math.random().toString(36).slice(2), quando:Date.now()};
-    const r = await fetch(api, {method:'PUT', headers:h, body:JSON.stringify({message:'comando '+az, branch:'dati', sha,
-      content:btoa(unescape(encodeURIComponent(JSON.stringify(corpo))))})});
-    if (!r.ok) throw new Error('GitHub ha risposto '+r.status+(r.status===401?' (chiave non valida)':''));
-    $('msg').textContent = '✓ Inviato: il Mac lo esegue entro 30 secondi. L\'esito comparirà nel Registro.';
-    let n=0; const iv = setInterval(()=>{ carica(); if(++n>8) clearInterval(iv); }, 15000);
-  } catch(err){ $('msg').textContent = 'Non inviato: ' + err.message; }
+    const c = {tipo:'comando', azione:az, id:Math.random().toString(36).slice(2,12), quando:Date.now()};
+    c.firma = await firma(chiave, `${c.azione}|${c.id}|${c.quando}`);
+    const r = await fetch('https://ntfy.sh/'+TOPIC, {method:'POST', body:JSON.stringify(c)});
+    if (!r.ok) throw new Error('servizio comandi: '+r.status);
+    const inviato = (await r.json()).id;
+    msg.textContent = '✓ Inviato. Il Mac lo prende entro 30 secondi…';
+    let n = 0, visto = new Set();
+    const iv = setInterval(async () => {
+      if (++n > 60){ clearInterval(iv); msg.textContent += ' (nessuna risposta: il Mac è acceso e online?)'; return; }
+      try {
+        const t = await (await fetch(`https://ntfy.sh/${TOPIC}/json?poll=1&since=${inviato}`)).text();
+        for (const riga of t.split('\n')){ if (!riga.trim()) continue; const m = JSON.parse(riga); if (visto.has(m.id)) continue; visto.add(m.id);
+          let x; try { x = JSON.parse(m.message); } catch(_){ continue; }
+          if (x.tipo==='esito' && x.id===c.id){ msg.textContent = (x.fine?'✓ ':'… ') + nome + ': ' + x.testo; if (x.fine){ clearInterval(iv); delete msg.dataset.lock; setTimeout(carica, 4000); } } }
+      } catch(_){}
+    }, 4000);
+  } catch(err){ msg.textContent = 'Non inviato: ' + err.message; delete msg.dataset.lock; }
 });
-$('salvaChiave').onclick = () => { chiave = $('chiave').value.trim(); try{ localStorage.setItem('gest_chiave', chiave); }catch(e){} carica(); };
+$('salvaChiave').onclick = async () => {
+  const pw = $('chiave').value; if (!pw) return; $('msg').textContent = 'Controllo…';
+  chiave = await derivaChiave(pw); $('chiave').value = '';
+  try{ localStorage.setItem('gest_k', chiave); }catch(e){}
+  $('msg').textContent = 'Comandi sbloccati su questo dispositivo. Se la password è sbagliata, il Mac ignorerà i comandi e lo scriverà nel Registro.';
+  comandi();
+};
+$('chiave').addEventListener('keydown', e => { if (e.key==='Enter') $('salvaChiave').click(); });
 
 function interruzioni(S){ const out=[]; let cur=null;
   for (let k=0;k<S.length;k++){ const [s,e,i]=S[k];
