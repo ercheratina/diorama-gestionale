@@ -75,6 +75,40 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
 .tag.guasto{color:var(--ko);border-color:var(--ko)} .tag.azione{color:var(--ok);border-color:var(--ok)}
 .tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:6px;display:none;z-index:9;max-width:280px}
 @media (max-width:520px){ .giorno,.ore{grid-template-columns:52px 1fr 40px} .tabs{margin-left:0} }
+.prog select,.form select,.form input{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}
+.prog select{margin-left:6px}
+.form{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:14px;margin-top:12px}
+.form input[type=number]{width:72px}
+.mini{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+.mini:hover{border-color:var(--ink)}
+.foto img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#000}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.duo .card{margin-top:0}
+.spark{display:grid;grid-template-columns:110px 1fr 64px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.spark b{text-align:right;font-variant-numeric:tabular-nums}
+.mv{display:grid;grid-template-columns:minmax(150px,1.2fr) 2fr auto;gap:8px 14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.mv b{font-size:14px} .mv .sub{font-size:12px}
+.mv .bar{height:10px}
+@media (max-width:520px){ .mv{grid-template-columns:1fr auto} .mv .bar{grid-column:1/-1;grid-row:2} }
+.mrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.mrow input,.mrow select{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:5px 7px;font:inherit;font-size:14px}
+.mrow input.n{flex:1;min-width:160px} .mrow input[type=number]{width:70px}
+.tag.locale{color:var(--lat);border-color:var(--lat)}
+.ecc td:last-child{text-align:right;width:1%;white-space:nowrap}
+.passato{opacity:.5}
+[hidden]{display:none!important}
+#stampa{display:none}
+@media print{
+  body.stampa{background:#fff;color:#000;font-size:11px}
+  body.stampa main, body.stampa .tip{display:none}
+  body.stampa #stampa{display:block;padding:0}
+  #stampa h1{font-size:18px;margin:0 0 4px} #stampa .s{color:#444;margin-bottom:12px}
+  #stampa table{font-size:10.5px} #stampa td,#stampa th{border-bottom:1px solid #ccc;padding:4px 3px;text-align:left;vertical-align:top;color:#000;width:auto;white-space:normal}
+  #stampa th{font-weight:600;border-bottom:1.5px solid #000}
+  #stampa .tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 14px}
+  #stampa .tot div{border:1px solid #bbb;border-radius:6px;padding:5px 8px} #stampa .tot span{display:block;color:#555;font-size:9.5px}
+  @page{margin:14mm}
+}
 </style>
 </head>
 <body>
@@ -107,6 +141,12 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
 
   <div class="card"><h2>Resoconto</h2><div class="checks" id="checks"></div></div>
 
+  <div class="duo" style="margin-top:14px">
+    <div class="card foto"><div class="row"><h2 style="margin:0">Ultima immagine</h2><span class="sub" id="fotoOra" style="margin-left:auto"></span></div>
+      <div id="foto" style="margin-top:10px"></div></div>
+    <div class="card"><h2>Salute del Mac <span class="sub">· ultime 48 h</span></h2><div id="salute"></div></div>
+  </div>
+
   <div class="card">
     <h2>Comandi</h2>
     <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Password per i comandi" autocomplete="current-password"><button id="salvaChiave">Sblocca</button></div>
@@ -119,19 +159,56 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
     <div class="row"><h2 style="margin:0">Programma orari</h2><label class="sw"><input type="checkbox" id="pAttivo"><span></span> <b id="pStato">disattivato</b></label></div>
     <div class="sub" id="pInfo" style="margin:6px 0 12px"></div>
     <div class="prog">
-      <label>Accensione <input type="time" id="pOn"></label>
+      <label>Accensione <select id="pModo"><option value="ora">all'ora</option><option value="tramonto">al tramonto</option></select>
+        <input type="time" id="pOn"><span id="pTram"><input type="number" id="pTramMin" min="-180" max="180" step="5"> min</span></label>
       <label>Spegnimento <input type="time" id="pOff"></label>
       <label>Dissolvenza <input type="number" id="pFade" min="0" max="30" step="1"> s</label>
     </div>
     <div class="giorniSel" id="pGiorni"></div>
     <div class="prog" id="pValori"></div>
     <div class="row" style="margin-top:12px"><button class="salva" id="pSalva">Salva programma</button><span class="sub" id="pMsg"></span></div>
-    <div class="sub" style="margin-top:8px">Allo spegnimento Master, Laser e Audio vanno a 0. All'accensione tornano ai valori sopra. Lo esegue il Mac da solo, anche senza internet; se MadMapper si riavvia, rimette lo stato giusto per l'ora.</div>
+    <div class="sub" style="margin-top:8px">Allo spegnimento tutti i livelli (Master, Laser, Audio, Fari) vanno a 0. All'accensione tornano ai valori sopra. "Al tramonto" = ora del tramonto calcolata sul posto ± i minuti indicati (es. −15 = un quarto d'ora prima). Lo esegue il Mac da solo, anche senza internet; se MadMapper si riavvia, rimette lo stato giusto per l'ora.</div>
+  </div>
+
+  <div class="card" id="eccCard">
+    <h2>Eccezioni al calendario</h2>
+    <div class="sub">Festivi, eventi, chiusure: per quelle date valgono al posto dei giorni della settimana (solo con il programma attivo).</div>
+    <table class="ecc" id="eccLista" style="margin-top:8px"></table>
+    <div class="form">
+      <label>Dal <input type="date" id="eDa"></label>
+      <label>al <input type="date" id="eA"></label>
+      <label>Tipo <select id="eTipo"><option value="spento">spento tutto il giorno</option><option value="orario">orario diverso</option><option value="valori">valori diversi</option></select></label>
+    </div>
+    <div class="form" id="eOrario" hidden>
+      <label>Accende <select id="eModo"><option value="ora">all'ora</option><option value="tramonto">al tramonto</option></select> <input type="time" id="eOn"></label>
+      <label>Spegne <input type="time" id="eOff"></label>
+    </div>
+    <div class="form" id="eValori" hidden></div>
+    <div class="form"><label>Nota <input id="eNota" maxlength="80" placeholder="es. Natale, evento privato"></label></div>
+    <div class="row" style="margin-top:12px"><button class="salva" id="eAgg">Aggiungi eccezione</button><span class="sub" id="eMsg"></span></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2 style="margin:0">Manutenzione</h2><button class="mini" id="mMod" style="margin-left:auto">Modifica lista</button></div>
+    <div class="sub" id="mOre" style="margin:6px 0 4px"></div>
+    <div id="mVoci"></div>
+    <div id="mEdit" hidden style="margin-top:12px">
+      <div id="mRighe"></div>
+      <div class="row" style="margin-top:10px"><button class="mini" id="mAgg">+ Aggiungi voce</button><button class="salva" id="mSalva">Salva lista</button><button class="mini" id="mAnnulla">Annulla</button></div>
+    </div>
+    <div class="sub" id="mMsg" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Report mensile</h2>
+    <div class="row"><select id="rMese" class="mini"></select><button class="salva" id="rCsv">Scarica CSV</button><button class="salva" id="rStampa">Stampa / PDF</button><span class="sub" id="rMsg"></span></div>
+    <div class="kpi" id="rTot" style="margin-top:12px"></div>
   </div>
 
   <div class="card"><h2>Registro</h2><table id="eventi"></table></div>
 </main>
 <div class="tip" id="tip"></div>
+<div id="stampa"></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -176,6 +253,8 @@ function disegna(){
   else if (ko.length){ $('dot').className='dot warn'; $('stato').textContent='Internet ok · '+ko.length+' problem'+(ko.length>1?'i':'a');
     $('stato2').textContent=ko.map(c=>c.nome+': '+c.testo).join(' · '); }
   else { $('dot').className='dot ok'; $('stato').textContent='Tutto funziona'; $('stato2').textContent='Internet, rete dello show, laser, DMX e MadMapper ok'; }
+  const pr = J.presenza||{};
+  if (pr.attivo && vecchio <= 15*60) $('stato2').textContent += ` · 👤 Mac in uso ${pr.remoto?'da remoto':'SUL POSTO'} dalle ${ora(pr.da)}`;
 
   // KPI
   const quota = da => { let on=0, ok=0; for (const [s,e,i] of S){ const a=Math.max(s,da), b=Math.min(e,now); if(b>a){ on+=b-a; if(i) ok+=b-a; } } return on?100*ok/on:null; };
@@ -185,10 +264,11 @@ function disegna(){
   const auto = (J.eventi||[]).filter(e=>e.auto && e.tipo==='azione' && e.t>now-86400).length;
   $('kpi').innerHTML = [['Internet 24 h',fmt(quota(now-86400))],['Internet 7 giorni',fmt(quota(now-7*86400))],
     ['Cadute 24 h',u24.filter(x=>x.tipo==='internet').length],['Latenza media 24 h',se.length?Math.round(se.reduce((a,b)=>a+b,0)/se.length)+' ms':'–'],
-    ['Interventi automatici 24 h',auto],['Spegnimenti 24 h',u24.filter(x=>x.tipo==='spento').length]]
+    ['Interventi automatici 24 h',auto],['Spegnimenti 24 h',u24.filter(x=>x.tipo==='spento').length],
+    ['Interventi al Mac 24 h',(J.eventi||[]).filter(e=>e.tipo==='locale' && e.t>now-86400).length]]
     .map(([a,b])=>`<div><span>${a}</span><strong>${b}</strong></div>`).join('');
 
-  grafico(); giorni(); resoconto(); comandi(); registro(ev);
+  grafico(); giorni(); resoconto(); foto(); salute(); comandi(); eccezioni(); manutenzione(); mesi(); registro(ev);
 }
 
 function grafico(){
@@ -304,7 +384,7 @@ $('btns').addEventListener('click', async e => {
   } catch(err){ msg.textContent = 'Non inviato: ' + err.message; delete msg.dataset.lock; }
 });
 // ---- livelli in tempo reale (master / laser / audio) ----
-const CANALI = {master:'Master generale', laser:'Laser', audio:'Audio'};
+const CANALI = {master:'Master generale', laser:'Laser', audio:'Audio', fari:'Fari (DMX)'};
 const LV = {}; // canale -> {attivo, ultimoInvio, timer, daInviare, attesa}
 $('livelli').innerHTML = Object.entries(CANALI).map(([k,n]) =>
   `<div class="vol"><label for="lv-${k}">${n}</label><input id="lv-${k}" type="range" min="0" max="100" step="1" value="0"><b id="lvv-${k}">–</b></div>`).join('');
@@ -346,6 +426,7 @@ function mostraProgramma(){ const P = J.programma; if (!P) return;
                                     : 'Disattivato: nessuna accensione o spegnimento automatico.';
   if (progModificato) return;
   $('pAttivo').checked = P.attivo; $('pOn').value = P.accensione; $('pOff').value = P.spegnimento; $('pFade').value = P.dissolvenza;
+  $('pModo').value = P.accensione_modo||'ora'; $('pTramMin').value = P.tramonto_min||0; modoProg();
   for (const b of $('pGiorni').children) b.classList.toggle('on', P.giorni.includes(+b.dataset.g));
   for (const k in CANALI) $('pv-'+k).value = Math.round(P.valori[k]*100);
 }
@@ -354,6 +435,7 @@ $('pSalva').onclick = async () => {
   if (!chiave){ $('pMsg').textContent = '🔒 Serve la password (riquadro Comandi).'; return; }
   const P = {attivo:$('pAttivo').checked, accensione:$('pOn').value, spegnimento:$('pOff').value, dissolvenza:+$('pFade').value||0,
     giorni:[...$('pGiorni').children].filter(b=>b.classList.contains('on')).map(b=>+b.dataset.g),
+    accensione_modo:$('pModo').value, tramonto_min:Math.round(+$('pTramMin').value||0), luogo:(J.programma||{}).luogo,
     valori:Object.fromEntries(Object.keys(CANALI).map(k=>[k, Math.max(0,Math.min(100,+$('pv-'+k).value||0))/100]))};
   if (!P.accensione || !P.spegnimento){ $('pMsg').textContent = 'Inserisci gli orari.'; return; }
   if (P.attivo && !P.giorni.length){ $('pMsg').textContent = 'Scegli almeno un giorno.'; return; }
@@ -363,6 +445,8 @@ $('pSalva').onclick = async () => {
   } catch(err){ $('pMsg').textContent = 'Non inviato: ' + err.message; }
 };
 let progAttesa = null;
+function modoProg(){ const t = $('pModo').value==='tramonto'; $('pOn').hidden = t; $('pTram').hidden = !t; }
+$('pModo').addEventListener('change', () => { modoProg(); progModificato = true; $('pMsg').textContent = 'modifiche non salvate'; });
 
 // conferme in diretta dal Mac
 try {
@@ -374,6 +458,9 @@ try {
       mostraLivello(k, v); }
     if (x.programma && J){ J.programma = x.programma; if (x.id === progAttesa){ progAttesa = null; progModificato = false; $('pMsg').textContent = '✓ salvato'; } mostraProgramma(); }
     if (x.id === progAttesa && !x.programma){ progAttesa = null; $('pMsg').textContent = x.testo; }
+    if (x.manutenzione && J){ J.manutenzione = x.manutenzione; manutenzione(); }
+    if (x.eccezioni && J){ J.eccezioni = x.eccezioni; eccezioni(); }
+    if (attese[x.id]){ attese[x.id](x); if (x.fine) delete attese[x.id]; }
   };
 } catch(_){}
 $('salvaChiave').onclick = async () => {
@@ -395,11 +482,150 @@ function registro(ev){
   const righe = [];
   for (const x of ev.slice(-40)) righe.push({t:x.s, tag:x.tipo==='spento'?'spento':'caduta', cls:'guasto',
     testo:(x.tipo==='spento'?'Computer spento o senza dati':'Internet assente')+' · '+(x.e?dur(x.e-x.s):'in corso')});
-  for (const e of (J.eventi||[])) righe.push({t:e.t, tag:e.auto?'automatico':e.tipo, cls:e.tipo, testo:e.testo});
+  for (const e of (J.eventi||[])) righe.push({t:e.t, tag:e.auto?'automatico':e.tipo==='locale'?'intervento':e.tipo, cls:e.tipo, testo:e.testo});
   righe.sort((a,b)=>b.t-a.t);
   $('eventi').innerHTML = righe.slice(0,40).map(r=>`<tr><td>${data(r.t)} ${ora(r.t)}</td><td><span class="tag ${r.cls}">${esc(r.tag)}</span>${esc(r.testo)}</td></tr>`).join('')
     || '<tr><td class="sub">Nessun evento.</td></tr>';
 }
+
+// ---- comandi "dati" (manutenzione, eccezioni): firmati, li esegue il Mac e risponde ----
+const attese = {};
+async function inviaDati(azione, valore, el, fatto){
+  if (!chiave){ el.textContent = '🔒 Serve la password (riquadro Comandi).'; return; }
+  el.textContent = 'Invio…';
+  try { const id = await invia({azione, valore});
+    el.textContent = '✓ Inviato, attendo conferma dal Mac…';
+    attese[id] = x => { el.textContent = (x.fine?'✓ ':'… ') + x.testo; if (x.fine && fatto) fatto(x); };
+    setTimeout(()=>{ if (attese[id]){ delete attese[id]; el.textContent = 'Nessuna conferma: il Mac è acceso e online?'; } }, 60000);
+  } catch(err){ el.textContent = 'Non inviato: ' + err.message; }
+}
+const rawUrl = f => gh ? `https://raw.githubusercontent.com/${gh.utente}/${gh.repo}/dati/${f}` : f;
+
+// ---- ultima immagine ----
+function foto(){ const im = J.immagine||{};
+  if (im.t){ const src = rawUrl(im.file||'ultima.jpg') + '?t=' + im.t;
+    if ($('foto').dataset.t != im.t){ $('foto').innerHTML = `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Schermo del Mac con MadMapper" loading="lazy"></a>`; $('foto').dataset.t = im.t; }
+    $('fotoOra').textContent = 'scattata ' + data(im.t) + ' ' + ora(im.t) + ' · ogni 10 min'; }
+  else { $('foto').innerHTML = '<div class="sub">Nessuna immagine ancora.</div>'; $('fotoOra').textContent = ''; }
+  if (im.errore) $('foto').insertAdjacentHTML('beforeend', `<div class="sub" style="margin-top:6px;color:var(--warn)">⚠ ${esc(im.errore)}</div>`);
+}
+
+// ---- salute del Mac: mini serie 48 h ----
+function salute(){ const s = J.salute||[]; if (!s.length){ $('salute').innerHTML = '<div class="sub">Dati in arrivo (un punto ogni 5 min).</div>'; return; }
+  const now = Date.now()/1000, t0 = now - 48*3600, W = 300, H = 44;
+  const voci = [['Temperatura CPU',1,'°C',[85,100],true],['Disco libero',2,' GB',[20,10],false],['RAM libera',3,'%',[20,10],false]];
+  $('salute').innerHTML = voci.map(([nome,i,u,[a,g],alto]) => {
+    const pts = s.filter(p=>p[i]!=null && p[0]>t0); if (!pts.length) return '';
+    const vs = pts.map(p=>p[i]), last = vs[vs.length-1];
+    const lo = Math.min(...vs, alto?a:g)*0.9, hi = Math.max(...vs, alto?g:a)*1.05;
+    const x = t => (W*(t-t0)/(now-t0)).toFixed(1), y = v => (H - H*(v-lo)/((hi-lo)||1)).toFixed(1);
+    const liv = alto ? (last>=g?'ko':last>=a?'warn':'ok') : (last<g?'ko':last<a?'warn':'ok');
+    let path = '', prev = null;
+    for (const p of pts){ path += (prev && p[0]-prev > 900 ? 'M' : (path?'L':'M')) + x(p[0]) + ',' + y(p[i]); prev = p[0]; }
+    return `<div class="spark"><span>${nome}</span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px" aria-label="${nome} ultime 48 ore">
+      <line x1="0" x2="${W}" y1="${y(a)}" y2="${y(a)}" stroke="${css('--warn')}" stroke-dasharray="3 3" opacity=".7"/>
+      <path d="${path}" fill="none" stroke="${css('--'+(liv==='ok'?'lat':liv))}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+      <b style="color:var(--${liv==='ok'?'ink':liv})" data-tip="min ${Math.round(Math.min(...vs))}${u} · max ${Math.round(Math.max(...vs))}${u} in 48 h">${Math.round(last)}${u}</b></div>`; }).join('')
+    + '<div class="sub">Linea tratteggiata = soglia di attenzione. Passa sopra al valore per minimo e massimo.</div>';
+}
+
+// ---- eccezioni al calendario ----
+const TIPI = {spento:'spento', orario:'orario diverso', valori:'valori diversi'};
+const dataBreve = s => new Date(s+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
+function eccezioni(){ const L = (J.eccezioni||[]).slice().sort((a,b)=>a.da<b.da?-1:1), oggi = new Date().toISOString().slice(0,10);
+  $('eccLista').innerHTML = L.map(e => `<tr class="${e.a<oggi?'passato':''}"><td>${dataBreve(e.da)}${e.a!==e.da?' → '+dataBreve(e.a):''}</td>
+    <td><span class="tag">${TIPI[e.tipo]}</span>${e.tipo==='orario'?`accende ${e.accensione==='tramonto'?'al tramonto':e.accensione}, spegne ${e.spegnimento} · `:''}${e.tipo==='valori'?Object.entries(e.valori).map(([k,v])=>`${(CANALI[k]||k).split(' ')[0]} ${Math.round(v*100)}%`).join(', ')+' · ':''}${esc(e.nota||'')}</td>
+    <td><button class="mini" data-del="${esc(e.id)}">Elimina</button></td></tr>`).join('')
+    || '<tr><td class="sub">Nessuna eccezione: valgono i giorni della settimana.</td></tr>';
+}
+$('eValori').innerHTML = 'Valori:' + Object.entries(CANALI).map(([k,n])=>`<label>${n.split(' ')[0]} <input type="number" id="ev-${k}" min="0" max="100" step="5" value="100"> %</label>`).join('');
+$('eTipo').addEventListener('change', () => { $('eOrario').hidden = $('eTipo').value!=='orario'; $('eValori').hidden = $('eTipo').value!=='valori'; });
+$('eModo').addEventListener('change', () => { $('eOn').hidden = $('eModo').value==='tramonto'; });
+$('eAgg').onclick = () => {
+  const e = {da:$('eDa').value, a:$('eA').value||$('eDa').value, tipo:$('eTipo').value, nota:$('eNota').value.trim()};
+  if (!e.da){ $('eMsg').textContent = 'Scegli la data.'; return; }
+  if (e.a < e.da){ $('eMsg').textContent = 'La data finale è prima di quella iniziale.'; return; }
+  if (e.tipo==='orario'){ e.accensione = $('eModo').value==='tramonto' ? 'tramonto' : $('eOn').value; e.spegnimento = $('eOff').value;
+    if (!e.accensione || !e.spegnimento){ $('eMsg').textContent = 'Inserisci gli orari.'; return; } }
+  if (e.tipo==='valori') e.valori = Object.fromEntries(Object.keys(CANALI).map(k=>[k, Math.max(0,Math.min(100,+$('ev-'+k).value||0))/100]));
+  inviaDati('eccezione_agg', JSON.stringify(e), $('eMsg'), () => { $('eNota').value = ''; });
+};
+$('eccLista').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return;
+  if (confirm('Eliminare questa eccezione?')) inviaDati('eccezione_del', b.dataset.del, $('eMsg')); });
+
+// ---- manutenzione ----
+function manutenzione(){ const M = J.manutenzione; if (!M) return;
+  $('mOre').textContent = 'Contaore (solo con livello > 0): ' + Object.entries(M.contatori).map(([k,n])=>`${n} ${(M.ore[k]||0).toLocaleString('it-IT')} h`).join(' · ');
+  $('mVoci').innerHTML = M.voci.map(v => { const u = v.unita==='ore'?'h':'giorni', f = Math.min(1, v.frazione);
+    return `<div class="mv"><div><b>${esc(v.nome)}</b><div class="sub">${v.usato.toLocaleString('it-IT')} di ${v.ogni} ${u}${v.unita==='ore'?' di '+(M.contatori[v.contatore]||v.contatore).toLowerCase():''} · fatta ${data(v.fatto)}${v.stato==='ko'?' · <b style="color:var(--ko)">SCADUTA</b>':v.stato==='warn'?' · <span style="color:var(--warn)">quasi</span>':''}</div></div>
+      <div class="bar"><i style="left:0;width:${(f*100).toFixed(1)}%;background:var(--${v.stato==='ok'?'ok':v.stato})"></i></div>
+      <button class="mini" data-fatto="${esc(v.id)}">Fatto</button></div>`; }).join('') || '<div class="sub">Nessuna voce.</div>';
+}
+$('mVoci').addEventListener('click', e => { const b = e.target.closest('[data-fatto]'); if (!b) return;
+  const v = J.manutenzione.voci.find(x=>x.id===b.dataset.fatto);
+  if (confirm(`"${v.nome}" fatta adesso? Il conteggio riparte da zero.`)) inviaDati('manut_fatto', v.id, $('mMsg')); });
+function rigaM(v){ v = v||{id:'', nome:'', unita:'ore', contatore:'laser', ogni:100};
+  const cont = Object.entries((J.manutenzione||{}).contatori||{}).map(([k,n])=>`<option value="${k}" ${k===v.contatore?'selected':''}>ore di ${n.toLowerCase()}</option>`).join('');
+  return `<div class="mrow" data-id="${esc(v.id)}"><input class="n" value="${esc(v.nome)}" placeholder="es. Pulizia ottiche laser" maxlength="60">
+    ogni <input type="number" min="1" step="1" value="${v.ogni}"> <select class="u"><option value="ore" ${v.unita==='ore'?'selected':''}>ore</option><option value="giorni" ${v.unita==='giorni'?'selected':''}>giorni</option></select>
+    <select class="c" ${v.unita==='giorni'?'hidden':''}>${cont}</select><button class="mini" data-x>✕</button></div>`; }
+$('mMod').onclick = () => { $('mEdit').hidden = !$('mEdit').hidden; if (!$('mEdit').hidden) $('mRighe').innerHTML = (J.manutenzione.voci||[]).map(rigaM).join(''); };
+$('mAnnulla').onclick = () => { $('mEdit').hidden = true; };
+$('mAgg').onclick = () => $('mRighe').insertAdjacentHTML('beforeend', rigaM());
+$('mRighe').addEventListener('click', e => { if (e.target.closest('[data-x]')) e.target.closest('.mrow').remove(); });
+$('mRighe').addEventListener('change', e => { if (e.target.classList.contains('u')) e.target.parentNode.querySelector('.c').hidden = e.target.value==='giorni'; });
+$('mSalva').onclick = () => {
+  const voci = [...$('mRighe').children].map(r => ({id:r.dataset.id||undefined, nome:r.querySelector('.n').value.trim(), ogni:+r.querySelector('input[type=number]').value,
+    unita:r.querySelector('.u').value, contatore:r.querySelector('.u').value==='ore'?r.querySelector('.c').value:''}));
+  if (voci.some(v=>!v.nome || !(v.ogni>0))){ $('mMsg').textContent = 'Ogni voce deve avere nome e intervallo.'; return; }
+  inviaDati('manut_salva', JSON.stringify(voci), $('mMsg'), () => { $('mEdit').hidden = true; });
+};
+
+// ---- report mensile ----
+let rDati = null;
+function mesi(){ const sel = $('rMese'), m = (J.mesi||[]).slice().reverse();
+  if (sel.dataset.m === m.join()) return; const prima = sel.value; sel.dataset.m = m.join();
+  sel.innerHTML = m.map(x=>`<option value="${x}">${new Date(x+'-15').toLocaleDateString('it-IT',{month:'long',year:'numeric'})}</option>`).join('') || '<option value="">nessun mese</option>';
+  if (prima && m.includes(prima)) sel.value = prima; caricaMese(); }
+async function caricaMese(){ const m = $('rMese').value; rDati = null; $('rTot').innerHTML = ''; if (!m) return;
+  $('rMsg').textContent = 'Carico…';
+  try { const u = gh ? rawUrl(`report/${m}.json`) : `../storico/${m}.json`;
+    rDati = await (await fetch(u + '?t=' + Date.now(), {cache:'no-store'})).json(); $('rMsg').textContent = ''; totali(); }
+  catch(e){ $('rMsg').textContent = 'Report non disponibile.'; } }
+$('rMese').addEventListener('change', caricaMese);
+const giorniMese = () => Object.values((rDati||{}).giorni||{}).sort((a,b)=>a.data<b.data?-1:1);
+const num = (v, d=1) => v==null ? '' : (+v).toLocaleString('it-IT',{maximumFractionDigits:d});
+function calcolaTot(G){ const s = k => G.reduce((a,g)=>a+(+g[k]||0),0), conDati = G.filter(g=>g.internet_pct!=null);
+  return {giorni:G.length, show:s('ore_show'), giorniShow:G.filter(g=>g.ore_show>0.05).length,
+    internet: conDati.length ? conDati.reduce((a,g)=>a+g.internet_pct*g.min_con_dati,0)/Math.max(1,conDati.reduce((a,g)=>a+g.min_con_dati,0)) : null,
+    cadute:s('cadute'), minGiu:s('min_senza_internet'), spegn:s('spegnimenti'), minSpento:s('min_spento'), auto:s('interventi_auto'),
+    falliti:s('interventi_falliti'), locali:G.reduce((a,g)=>a+(g.interventi_locali||[]).length,0)}; }
+function totali(){ const T = calcolaTot(giorniMese());
+  $('rTot').innerHTML = [['Ore di show',num(T.show)],['Giorni con show',T.giorniShow],['Internet',T.internet==null?'–':num(T.internet,2)+'%'],
+    ['Interruzioni internet',`${T.cadute} (${T.minGiu} min)`],['Spegnimenti Mac',T.spegn],['Interventi automatici',T.auto+(T.falliti?` (${T.falliti} falliti)`:'')],
+    ['Interventi sul posto',T.locali]].map(([a,b])=>`<div><span>${a}</span><strong>${b}</strong></div>`).join(''); }
+const orari = L => (L||[]).map(([a,b,t])=>`${ora(a)}${b>a+60?'–'+ora(b):''} ${t}`).join('; ');
+const COL = [['Data',g=>g.data],['Ore show',g=>num(g.ore_show,2)],['Ore laser',g=>num(g.ore_laser,2)],['Ore audio',g=>num(g.ore_audio,2)],['Ore fari',g=>num(g.ore_fari,2)],
+  ['Internet %',g=>num(g.internet_pct,2)],['Interruzioni internet',g=>g.cadute],['Minuti senza internet',g=>g.min_senza_internet],
+  ['Spegnimenti Mac',g=>g.spegnimenti],['Minuti senza dati',g=>g.min_spento],['Interventi automatici',g=>g.interventi_auto],['Interventi falliti',g=>g.interventi_falliti],
+  ['Comandi da remoto',g=>g.comandi_remoti],['Temperatura max °C',g=>num(g.temp_max,0)],['Interventi sul posto (orari)',g=>orari(g.interventi_locali)]];
+$('rCsv').onclick = () => { if (!rDati){ $('rMsg').textContent = 'Nessun dato per questo mese.'; return; }
+  const q = v => { v = String(v??''); return /[;"\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+  const csv = '﻿' + [COL.map(c=>c[0]).join(';'), ...giorniMese().map(g=>COL.map(c=>q(c[1](g))).join(';'))].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+  a.download = `diorama-report-${$('rMese').value}.csv`; document.body.appendChild(a); a.click(); a.remove(); };
+$('rStampa').onclick = () => { if (!rDati){ $('rMsg').textContent = 'Nessun dato per questo mese.'; return; }
+  const G = giorniMese(), T = calcolaTot(G), mese = $('rMese').selectedOptions[0].textContent;
+  const vis = [0,1,2,3,5,6,8,10,14];
+  $('stampa').innerHTML = `<h1>Diorama · Fossato del Forte Trionfale</h1><div class="s">Resoconto di funzionamento · ${esc(mese)} · generato il ${new Date().toLocaleDateString('it-IT')}</div>
+    <div class="tot">${[['Ore di show',num(T.show)],['Giorni con show',T.giorniShow],['Disponibilità internet',T.internet==null?'–':num(T.internet,2)+'%'],
+      ['Interruzioni internet',`${T.cadute} (${T.minGiu} min)`],['Spegnimenti computer',`${T.spegn}`],['Interventi automatici',`${T.auto}`+(T.falliti?` (${T.falliti} non riusciti)`:'')],
+      ['Interventi sul posto',T.locali],['Giorni registrati',T.giorni]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+    <table><thead><tr>${vis.map(i=>`<th>${COL[i][0]}</th>`).join('')}</tr></thead>
+    <tbody>${G.map(g=>`<tr>${vis.map(i=>`<td>${esc(i===0?dataBreve(g.data):COL[i][1](g))}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="s" style="margin-top:10px">Ore di show = tempo con MadMapper aperto e master > 0. Interruzioni internet = almeno 1 minuto senza connessione. Interventi automatici = ripristini fatti dal sistema senza intervento umano.</div>`;
+  document.body.classList.add('stampa'); window.print(); };
+window.addEventListener('afterprint', () => document.body.classList.remove('stampa'));
 
 for (const b of $('tabs').children){ b.classList.toggle('on', +b.dataset.h===ore);
   b.onclick = () => { ore = +b.dataset.h; try{localStorage.setItem('gest_ore',ore);}catch(e){} for (const c of $('tabs').children) c.classList.toggle('on', c===b); if (J) grafico(); }; }
