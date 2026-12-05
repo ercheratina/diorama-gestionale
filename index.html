@@ -53,10 +53,21 @@ svg text{fill:var(--mute);font-size:11px}
 .chiave{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .chiave input{flex:1;min-width:200px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit}
 .chiave button{border:0;background:var(--btn);color:var(--btnink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
-.vol{display:grid;grid-template-columns:auto 1fr 52px;gap:14px;align-items:center;margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.vol{display:grid;grid-template-columns:140px 1fr 52px;gap:14px;align-items:center;margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .vol label{font-size:14px;font-weight:600} .vol b{text-align:right;font-variant-numeric:tabular-nums}
 .vol input{width:100%;accent-color:var(--lat);height:28px} .vol input:disabled{opacity:.4}
 @media (max-width:520px){ .vol{grid-template-columns:1fr 52px} .vol label{grid-column:1/-1} }
+.prog{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px}
+.prog input{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit;margin-left:6px}
+.prog input[type=number]{width:64px}
+.giorniSel{display:flex;gap:6px;margin:12px 0}
+.giorniSel button{width:38px;height:34px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mute);font:inherit;cursor:pointer}
+.giorniSel button.on{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+.salva{border:0;background:var(--btn);color:var(--btnink);border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer}
+.sw{margin-left:auto;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px}
+.sw input{display:none} .sw span{width:42px;height:24px;border-radius:12px;background:var(--off);position:relative;transition:.2s}
+.sw span:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s}
+.sw input:checked+span{background:var(--ok)} .sw input:checked+span:after{left:21px}
 #msg{font-size:13px;margin-top:10px;min-height:18px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:first-child{white-space:nowrap;color:var(--mute);width:1%}
@@ -99,10 +110,23 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
   <div class="card">
     <h2>Comandi</h2>
     <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Password per i comandi" autocomplete="current-password"><button id="salvaChiave">Sblocca</button></div>
-    <div class="vol"><label for="vol">Volume audio <span class="sub">(master MadMapper)</span></label>
-      <input id="vol" type="range" min="0" max="100" step="1" value="100"><b id="volv">–</b></div>
+    <div id="livelli"></div>
     <div class="btns" id="btns"></div>
     <div id="msg" class="sub"></div>
+  </div>
+
+  <div class="card" id="progCard">
+    <div class="row"><h2 style="margin:0">Programma orari</h2><label class="sw"><input type="checkbox" id="pAttivo"><span></span> <b id="pStato">disattivato</b></label></div>
+    <div class="sub" id="pInfo" style="margin:6px 0 12px"></div>
+    <div class="prog">
+      <label>Accensione <input type="time" id="pOn"></label>
+      <label>Spegnimento <input type="time" id="pOff"></label>
+      <label>Dissolvenza <input type="number" id="pFade" min="0" max="30" step="1"> s</label>
+    </div>
+    <div class="giorniSel" id="pGiorni"></div>
+    <div class="prog" id="pValori"></div>
+    <div class="row" style="margin-top:12px"><button class="salva" id="pSalva">Salva programma</button><span class="sub" id="pMsg"></span></div>
+    <div class="sub" style="margin-top:8px">Allo spegnimento Master, Laser e Audio vanno a 0. All'accensione tornano ai valori sopra. Lo esegue il Mac da solo, anche senza internet; se MadMapper si riavvia, rimette lo stato giusto per l'ora.</div>
   </div>
 
   <div class="card"><h2>Registro</h2><table id="eventi"></table></div>
@@ -236,11 +260,10 @@ function resoconto(){
 }
 
 const PERICOLO = ['riavvia_mac','madmapper','router_riavvia'];
-let volAttivo = false;
 function comandi(){
   $('chiaveBox').style.display = chiave ? 'none' : 'flex';
-  if (!volAttivo && J.volume != null){ $('vol').value = Math.round(J.volume*100); $('volv').textContent = Math.round(J.volume*100)+'%'; }
-  if (J.volume == null) $('volv').textContent = '–';
+  for (const k in CANALI) mostraLivello(k, (J.livelli||{})[k]);
+  mostraProgramma();
   $('btns').innerHTML = Object.entries(J.azioni||{}).map(([k,v]) =>
     `<button data-az="${k}" class="${PERICOLO.includes(k)?'pericolo':''}" ${chiave?'':'disabled'}>${esc(v)}</button>`).join('')
     + (chiave ? '<button id="esci" style="opacity:.7">Blocca i comandi su questo dispositivo</button>' : '');
@@ -280,36 +303,77 @@ $('btns').addEventListener('click', async e => {
     }, 4000);
   } catch(err){ msg.textContent = 'Non inviato: ' + err.message; delete msg.dataset.lock; }
 });
-// ---- volume in tempo reale: invio mentre trascini + conferme in diretta (ntfy) ----
-let volUltimoInvio = 0, volTimer = null, volDaInviare = null;
-async function inviaVolume(v, fine){
-  const c = {tipo:'comando', azione:'volume', id:Math.random().toString(36).slice(2,12), quando:Date.now(), valore:v.toFixed(2), fine};
-  c.firma = await firma(chiave, `${c.azione}|${c.id}|${c.quando}|${c.valore}`);
-  try { const r = await fetch('https://ntfy.sh/'+TOPIC, {method:'POST', body:JSON.stringify(c)});
-    if (!r.ok) throw new Error(r.status===429 ? 'troppi invii ravvicinati, riprova tra qualche secondo' : 'servizio comandi '+r.status);
-    if (fine){ $('msg').textContent = 'Volume ' + Math.round(v*100) + '%: inviato…'; volAttesa = c.id;
-      setTimeout(()=>{ if (volAttesa===c.id){ $('msg').textContent = 'Volume inviato ma nessuna conferma: il Mac è online?'; volAttivo=false; } }, 8000); }
-  } catch(err){ $('msg').textContent = 'Volume non inviato: ' + err.message; volAttivo = false; }
+// ---- livelli in tempo reale (master / laser / audio) ----
+const CANALI = {master:'Master generale', laser:'Laser', audio:'Audio'};
+const LV = {}; // canale -> {attivo, ultimoInvio, timer, daInviare, attesa}
+$('livelli').innerHTML = Object.entries(CANALI).map(([k,n]) =>
+  `<div class="vol"><label for="lv-${k}">${n}</label><input id="lv-${k}" type="range" min="0" max="100" step="1" value="0"><b id="lvv-${k}">–</b></div>`).join('');
+function mostraLivello(k, v, forza){ const L = LV[k] || {};
+  if (v == null){ $('lvv-'+k).textContent = '–'; return; }
+  if (!L.attivo || forza){ $('lv-'+k).value = Math.round(v*100); $('lvv-'+k).textContent = Math.round(v*100)+'%'; } }
+async function invia(c, testo){
+  c.id = Math.random().toString(36).slice(2,12); c.quando = Date.now(); c.tipo = 'comando';
+  c.firma = await firma(chiave, `${c.azione}|${c.id}|${c.quando}` + (c.valore!=null ? `|${c.valore}` : ''));
+  const r = await fetch('https://ntfy.sh/'+TOPIC, {method:'POST', body:JSON.stringify(c)});
+  if (!r.ok) throw new Error(r.status===429 ? 'troppi invii ravvicinati, riprova tra qualche secondo' : 'servizio comandi '+r.status);
+  return c.id;
 }
-let volAttesa = null;
-function volPrograma(){ // al massimo un invio ogni 250 ms durante il trascinamento
-  const dt = Date.now() - volUltimoInvio;
-  if (dt >= 250){ volUltimoInvio = Date.now(); inviaVolume(volDaInviare, false); }
-  else if (!volTimer) volTimer = setTimeout(()=>{ volTimer=null; volPrograma(); }, 250-dt);
+async function inviaLivello(k, v, fine){ const L = LV[k];
+  try { const id = await invia({azione:'livello', valore:`${k}:${v.toFixed(2)}`, fine});
+    if (fine){ L.attesa = id; $('msg').textContent = CANALI[k] + ' ' + Math.round(v*100) + '%: inviato…';
+      setTimeout(()=>{ if (L.attesa===id){ $('msg').textContent = CANALI[k] + ': nessuna conferma, il Mac è online?'; L.attivo=false; } }, 8000); }
+  } catch(err){ $('msg').textContent = CANALI[k] + ' non inviato: ' + err.message; L.attivo = false; } }
+for (const k in CANALI){ LV[k] = {attivo:false, ultimoInvio:0, timer:null, daInviare:null, attesa:null}; const el = $('lv-'+k), L = LV[k];
+  const programma = () => { const dt = Date.now() - L.ultimoInvio;   // max un invio ogni 250 ms mentre trascini
+    if (dt >= 250){ L.ultimoInvio = Date.now(); inviaLivello(k, L.daInviare, false); }
+    else if (!L.timer) L.timer = setTimeout(()=>{ L.timer=null; programma(); }, 250-dt); };
+  el.addEventListener('input', e => { L.attivo = true; $('lvv-'+k).textContent = e.target.value+'%'; if (!chiave) return; L.daInviare = +e.target.value/100; programma(); });
+  el.addEventListener('change', e => { if (!chiave){ L.attivo = false; mostraLivello(k, (J&&J.livelli||{})[k], true);
+      $('msg').textContent = '🔒 Per usare gli slider scrivi prima la password qui sopra e premi Sblocca.'; $('chiave').focus(); return; }
+    clearTimeout(L.timer); L.timer = null; inviaLivello(k, +e.target.value/100, true); }); }
+
+// ---- programma orari ----
+const GG = ['L','M','M','G','V','S','D']; let progModificato = false;
+$('pGiorni').innerHTML = GG.map((g,i)=>`<button data-g="${i}" title="${['lunedì','martedì','mercoledì','giovedì','venerdì','sabato','domenica'][i]}">${g}</button>`).join('');
+$('pValori').innerHTML = 'Valori all\'accensione:' + Object.entries(CANALI).map(([k,n])=>`<label>${n.split(' ')[0]} <input type="number" id="pv-${k}" min="0" max="100" step="5"> %</label>`).join('');
+$('pGiorni').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.classList.toggle('on'); progModificato = true; });
+for (const el of $('progCard').querySelectorAll('input')) el.addEventListener('input', () => { progModificato = true; $('pMsg').textContent = 'modifiche non salvate'; });
+function mostraProgramma(){ const P = J.programma; if (!P) return;
+  const att = $('pAttivo').checked;
+  $('pStato').textContent = (progModificato ? att : P.attivo) ? 'attivo' : 'disattivato';
+  const pend = J.pendente ? ` · in attesa: ${J.pendente.tipo==='accendi'?'accensione':'spegnimento'} appena MadMapper è pronto` : '';
+  $('pInfo').textContent = P.attivo ? (J.prossimo ? `Prossimo: ${J.prossimo.tipo==='accendi'?'ACCENSIONE':'SPEGNIMENTO'} ${data(J.prossimo.t)} alle ${ora(J.prossimo.t)}` : '') + pend
+                                    : 'Disattivato: nessuna accensione o spegnimento automatico.';
+  if (progModificato) return;
+  $('pAttivo').checked = P.attivo; $('pOn').value = P.accensione; $('pOff').value = P.spegnimento; $('pFade').value = P.dissolvenza;
+  for (const b of $('pGiorni').children) b.classList.toggle('on', P.giorni.includes(+b.dataset.g));
+  for (const k in CANALI) $('pv-'+k).value = Math.round(P.valori[k]*100);
 }
-$('vol').addEventListener('input', e => { volAttivo = true; $('volv').textContent = e.target.value + '%';
-  if (!chiave) return; volDaInviare = +e.target.value/100; volPrograma(); });
-$('vol').addEventListener('change', e => { const v = +e.target.value/100;
-  if (!chiave){ volAttivo = false; if (J && J.volume != null){ e.target.value = Math.round(J.volume*100); $('volv').textContent = e.target.value+'%'; }
-    $('msg').textContent = '🔒 Per cambiare il volume scrivi prima la password qui sopra e premi Sblocca.'; $('chiave').focus(); return; }
-  clearTimeout(volTimer); volTimer = null; inviaVolume(v, true); });
-// conferme in diretta dal Mac (anche se il volume lo cambia qualcun altro)
+$('pAttivo').addEventListener('change', () => { progModificato = true; $('pStato').textContent = $('pAttivo').checked ? 'attivo' : 'disattivato'; $('pMsg').textContent = 'premi Salva programma'; });
+$('pSalva').onclick = async () => {
+  if (!chiave){ $('pMsg').textContent = '🔒 Serve la password (riquadro Comandi).'; return; }
+  const P = {attivo:$('pAttivo').checked, accensione:$('pOn').value, spegnimento:$('pOff').value, dissolvenza:+$('pFade').value||0,
+    giorni:[...$('pGiorni').children].filter(b=>b.classList.contains('on')).map(b=>+b.dataset.g),
+    valori:Object.fromEntries(Object.keys(CANALI).map(k=>[k, Math.max(0,Math.min(100,+$('pv-'+k).value||0))/100]))};
+  if (!P.accensione || !P.spegnimento){ $('pMsg').textContent = 'Inserisci gli orari.'; return; }
+  if (P.attivo && !P.giorni.length){ $('pMsg').textContent = 'Scegli almeno un giorno.'; return; }
+  $('pMsg').textContent = 'Invio…';
+  try { progAttesa = await invia({azione:'programma', valore:JSON.stringify(P)});
+    setTimeout(()=>{ if (progAttesa){ $('pMsg').textContent = 'Nessuna conferma: il Mac è online?'; } }, 10000);
+  } catch(err){ $('pMsg').textContent = 'Non inviato: ' + err.message; }
+};
+let progAttesa = null;
+
+// conferme in diretta dal Mac
 try {
   const es = new EventSource(`https://ntfy.sh/${TOPIC}/sse`);
   es.onmessage = ev => { let x; try { x = JSON.parse(JSON.parse(ev.data).message); } catch(_){ return; }
     if (x.tipo !== 'esito') return;
-    if (x.volume != null){ if (J) J.volume = x.volume; if (!volAttivo || x.id===volAttesa){ $('vol').value = Math.round(x.volume*100); $('volv').textContent = Math.round(x.volume*100)+'%'; } }
-    if (x.id === volAttesa){ volAttesa = null; volAttivo = false; $('msg').textContent = '✓ ' + x.testo + ' (applicato)'; }
+    for (const [k,v] of Object.entries(x.livelli||{})){ if (J){ J.livelli = J.livelli||{}; J.livelli[k] = v; }
+      const L = LV[k]; if (L && x.id === L.attesa){ L.attesa = null; L.attivo = false; $('msg').textContent = '✓ ' + x.testo + ' (applicato)'; }
+      mostraLivello(k, v); }
+    if (x.programma && J){ J.programma = x.programma; if (x.id === progAttesa){ progAttesa = null; progModificato = false; $('pMsg').textContent = '✓ salvato'; } mostraProgramma(); }
+    if (x.id === progAttesa && !x.programma){ progAttesa = null; $('pMsg').textContent = x.testo; }
   };
 } catch(_){}
 $('salvaChiave').onclick = async () => {
