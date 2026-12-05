@@ -1,0 +1,60 @@
+name: Controllo Mac diorama
+# Ogni 10 min legge dati.json dal ramo 'dati': se "aggiornato" è più vecchio di 10 min manda un avviso
+# (Mac spento, senza rete o bloccato: in quei casi lo script sul Mac non può avvisare da solo).
+# Il topic degli avvisi è nel secret AVVISI_TOPIC (non nel codice: il repo è pubblico).
+# Anti-raffica senza stato: legge gli ultimi avvisi del topic (ntfy li tiene 12 h) per sapere cosa ha già mandato.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: controllo-mac
+jobs:
+  controlla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Controlla che il Mac aggiorni dati.json
+        env:
+          TOPIC: ${{ secrets.AVVISI_TOPIC }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, time, urllib.request
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          T, REPO = os.environ['TOPIC'], os.environ['REPO']
+          SOGLIA, PROMEMORIA = 600, 3 * 3600
+          def req(url, data=None, h=None):
+              r = urllib.request.Request(url, data=data, headers={'User-Agent': 'controllo-mac', **(h or {})})
+              with urllib.request.urlopen(r, timeout=20) as f: return f.read()
+          def manda(titolo, testo, prio, tag):
+              req('https://ntfy.sh/', json.dumps({'topic': T, 'title': titolo, 'message': testo, 'priority': prio, 'tags': [tag],
+                  'click': f"https://{REPO.split('/')[0]}.github.io/{REPO.split('/')[1]}/"}).encode())
+              print('inviato:', titolo)
+          ora = lambda t: datetime.fromtimestamp(t, ZoneInfo('Europe/Rome')).strftime('%d/%m %H:%M')
+          try:
+              d = json.loads(req(f'https://api.github.com/repos/{REPO}/contents/dati.json?ref=dati',
+                                 h={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github.raw'}))
+              eta = time.time() - d['aggiornato']
+          except Exception as e:
+              print('dati.json non leggibile, salto:', e); raise SystemExit(0)
+          print(f'dati.json aggiornato {eta / 60:.1f} min fa')
+          ultimo = None  # ultimo avviso di questo controllo: tag 'mac-fermo' o 'mac-ok'
+          try:
+              for r in req(f'https://ntfy.sh/{T}/json?poll=1&since=12h').decode().splitlines():
+                  m = json.loads(r); tag = set(m.get('tags') or [])
+                  if tag & {'mac-fermo', 'mac-ok'}: ultimo = ('fermo' if 'mac-fermo' in tag else 'ok', m['time'])
+          except Exception as e:
+              print('storico avvisi non leggibile:', e)
+          if eta > SOGLIA:
+              if ultimo is None or ultimo[0] == 'ok' or time.time() - ultimo[1] > PROMEMORIA:
+                  manda('Mac del diorama NON raggiungibile',
+                        f"Nessun dato dal {ora(d['aggiornato'])} ({round(eta / 60)} min). Mac spento, senza internet o bloccato: "
+                        'controlla sul posto o con Chrome Remote Desktop.', 5, 'mac-fermo')
+          elif ultimo and ultimo[0] == 'fermo':
+              manda('Mac del diorama di nuovo raggiungibile', f"Dati aggiornati alle {ora(d['aggiornato'])}.", 3, 'mac-ok')
+          EOF
