@@ -122,12 +122,17 @@ td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:fi
   <div class="card">
     <div class="row"><h2 style="margin:0">Andamento connessione</h2>
       <div class="tabs" id="tabs"><button data-h="3">3 h</button><button data-h="24" class="on">24 h</button><button data-h="72">3 g</button><button data-h="168">7 g</button></div></div>
-    <div id="grafico" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:10px;gap:8px;font-size:12px;color:var(--mute)">
+      <div class="tabs" style="margin-left:0"><button id="zoomOut" title="Riduci">−</button><button id="zoomIn" title="Ingrandisci">+</button><button id="zoomReset" hidden>Torna a ora</button></div>
+      <span id="zoomInfo"></span><span style="margin-left:auto">rotella o pizzico = zoom · trascina = sposta · doppio clic = zoom / reset</span></div>
+    <div id="grafico" style="margin-top:6px;user-select:none"></div>
     <div class="leg">
       <span><i style="background:var(--lat)"></i>latenza (ms, più bassa = meglio)</span>
-      <span><i style="background:var(--ko)"></i>connessione persa (% nei 5 min)</span>
+      <span><i style="background:var(--ko)"></i>connessione persa (barre = % nei 5 min, striscia in basso = momento esatto)</span>
       <span><i style="background:var(--off)"></i>computer spento / nessun dato</span>
-      <span><i style="background:var(--ok)"></i>intervento automatico</span>
+      <span><i style="background:var(--ok)"></i>A · intervento automatico</span>
+      <span><i style="background:var(--mute)"></i>R · comando da remoto</span>
+      <span><i style="background:var(--warn)"></i>M · intervento sul posto</span>
     </div>
   </div>
 
@@ -271,34 +276,43 @@ function disegna(){
   grafico(); giorni(); resoconto(); foto(); salute(); comandi(); eccezioni(); manutenzione(); mesi(); registro(ev);
 }
 
+// vista del grafico: null = segue "ora" con la durata del tab; altrimenti [t0,t1] fissati dallo zoom
+let vista = null;
+function finestra(){ const now = Date.now()/1000; return vista || [now - ore*3600, now]; }
 function grafico(){
-  const now = Date.now()/1000, t0 = now - ore*3600, W = 1000, H = 260, L = 40, R = 8, T = 10, B = 24, iw = W-L-R, ih = H-T-B;
-  const pts = (J.serie5m||[]).filter(p => p[0] >= t0 - 300);
-  const x = t => L + iw*(t-t0)/(now-t0);
+  const now = Date.now()/1000, [t0, t1] = finestra(), span = t1 - t0, W = 1000, H = 260, L = 40, R = 8, T = 10, B = 24, iw = W-L-R, ih = H-T-B;
+  const pts = (J.serie5m||[]).filter(p => p[0] >= t0 - 300 && p[0] <= t1);
+  const x = t => L + iw*(t-t0)/span;
   const vals = pts.map(p=>p[2]).filter(v=>v!=null).sort((a,b)=>a-b);
   const p95 = vals.length ? vals[Math.floor(vals.length*.97)] : 200;
   const st = p95 > 300 ? 200 : 100; const ymax = Math.max(200, Math.ceil(p95*1.2/st)*st);
   const y = v => T + ih - ih*Math.min(v,ymax)/ymax;
-  let g = '';
+  let g = `<defs><clipPath id="clipG"><rect x="${L}" y="0" width="${iw}" height="${H}"/></clipPath></defs>`;
   // griglia
   for (let k=0;k<=4;k++){ const v = ymax*k/4, yy = y(v);
     g += `<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="${css('--grid')}"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${Math.round(v)}</text>`; }
-  // assi tempo
-  const passo = ore<=3?1800: ore<=24?3*3600: ore<=72?12*3600: 86400;
+  g += `<g clip-path="url(#clipG)">`;
+  // assi tempo: passo scelto in base alla durata visibile
+  const passi = [300,600,900,1800,3600,7200,3*3600,6*3600,12*3600,86400];
+  const passo = passi.find(p => span/p <= 9) || 86400;
   let tt = Math.ceil(t0/passo)*passo; const off = new Date().getTimezoneOffset()*60;
   if (passo>=3600) tt = Math.ceil((t0-off)/passo)*passo + off;
-  for (; tt<now; tt+=passo){ const xx = x(tt);
+  const multiGiorno = span > 20*3600;
+  for (; tt<t1; tt+=passo){ const xx = x(tt);
     g += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${T+ih}" stroke="${css('--grid')}"/>`+
-         `<text x="${xx}" y="${H-6}" text-anchor="middle">${passo>=86400?data(tt):(passo>=43200?data(tt).split(' ').slice(1).join(' ')+' '+ora(tt):ora(tt))}</text>`; }
+         `<text x="${xx}" y="${H-6}" text-anchor="middle">${passo>=86400?data(tt):(multiGiorno?data(tt).split(' ').slice(1).join(' ')+' '+ora(tt):ora(tt))}</text>`; }
   // spento / nessun dato
   const S = J.segmenti; let prev = t0;
-  const vuoti = []; for (const [s,e] of S){ if (e < t0) continue; if (s > prev + 120) vuoti.push([prev, s]); prev = Math.max(prev, e); }
-  if (now - prev > 120) vuoti.push([prev, now]);
+  const vuoti = []; for (const [s,e] of S){ if (e < t0) continue; if (s > t1) break; if (s > prev + 120) vuoti.push([prev, s]); prev = Math.max(prev, e); }
+  if (Math.min(now,t1) - prev > 120) vuoti.push([prev, Math.min(now,t1)]);
   for (const [a,b] of vuoti) g += `<rect x="${x(Math.max(a,t0))}" y="${T}" width="${Math.max(1,x(b)-x(Math.max(a,t0)))}" height="${ih}" fill="${css('--off')}" opacity=".55" data-tip="${esc(ora(a)+'–'+ora(b)+' · computer spento o nessun dato ('+dur(b-a)+')')}"/>`;
-  // perdita %: barre rosse dall'alto
-  const bw = Math.max(1.5, iw*300/(now-t0));
+  // perdita %: barre rosse dall'alto (media 5 min)
+  const bw = Math.max(1.5, iw*300/span);
   for (const p of pts) if (p[1]>0){ const hh = ih*p[1]/100;
-    g += `<rect x="${x(p[0])}" y="${T}" width="${bw}" height="${Math.max(3,hh)}" fill="${css('--ko')}" opacity=".85" data-tip="${esc(ora(p[0])+' · connessione persa '+p[1]+'% del tempo'+(p[2]!=null?' · latenza '+p[2]+' ms':''))}"/>`; }
+    g += `<rect x="${x(p[0])}" y="${T}" width="${bw}" height="${Math.max(3,hh)}" fill="${css('--ko')}" opacity=".6" data-tip="${esc(ora(p[0])+' · connessione persa '+p[1]+'% del tempo'+(p[2]!=null?' · latenza '+p[2]+' ms':''))}"/>`; }
+  // cadute esatte (dettaglio 30 s): striscia rossa in basso, utile quando si zooma
+  for (const [s,e,i] of S) if (!i && e > t0 && s < t1)
+    g += `<rect x="${x(Math.max(s,t0))}" y="${T+ih-8}" width="${Math.max(1.5,x(Math.min(e,t1))-x(Math.max(s,t0)))}" height="8" fill="${css('--ko')}" data-tip="${esc(ora(s)+'–'+ora(e)+' · internet assente ('+dur(e-s)+')')}"/>`;
   // latenza: area + linea, spezzata sui buchi
   let path = '', area = '', run = [];
   const chiudi = () => { if (run.length){ path += 'M'+run.map(q=>q.join(',')).join('L');
@@ -308,15 +322,52 @@ function grafico(){
     if (p[2]!=null) run.push([x(p[0]+150).toFixed(1), y(p[2]).toFixed(1)]); }
   chiudi();
   g += `<path d="${area}" fill="${css('--lat')}" opacity=".15"/><path d="${path}" fill="none" stroke="${css('--lat')}" stroke-width="1.6" stroke-linejoin="round"/>`;
-  // interventi automatici
-  for (const e of (J.eventi||[])) if (e.tipo==='azione' && e.t>t0){ const xx = x(e.t);
-    g += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${T+ih}" stroke="${css(e.auto?'--ok':'--mute')}" stroke-width="2" stroke-dasharray="4 3"/>`+
-         `<circle cx="${xx}" cy="${T+6}" r="6" fill="${css(e.auto?'--ok':'--mute')}" data-tip="${esc(ora(e.t)+' · '+e.testo)}"/>`; }
   // hover: zone invisibili per tooltip della latenza
-  for (const p of pts) if (p[2]!=null && !p[1]) g += `<rect x="${x(p[0])}" y="${T}" width="${bw}" height="${ih}" fill="transparent" data-tip="${esc(ora(p[0])+' · latenza media '+p[2]+' ms, max '+p[3]+' ms')}"/>`;
-  g += `<text x="${L}" y="${T-1}" dy="-1" style="font-size:10px">ms</text>`;
-  $('grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico latenza e cadute di connessione">${g}</svg>`;
+  for (const p of pts) if (p[2]!=null && !p[1]) g += `<rect x="${x(p[0])}" y="${T}" width="${bw}" height="${ih-8}" fill="transparent" data-tip="${esc(ora(p[0])+' · latenza media '+p[2]+' ms, max '+p[3]+' ms')}"/>`;
+  // interventi: automatici (verde), da remoto (grigio), sul posto (giallo) — sopra a tutto
+  const tipoI = e => e.tipo==='locale' ? ['--warn','M','sul posto'] : e.auto ? ['--ok','A','automatico'] : ['--mute','R','da remoto'];
+  for (const e of (J.eventi||[])) if ((e.tipo==='azione' || e.tipo==='locale') && e.t>=t0 && e.t<=t1){ const xx = x(e.t), [c,l,n] = tipoI(e), col = css(c);
+    const tipT = esc(data(e.t)+' '+ora(e.t)+' · intervento '+n+' · '+e.testo);
+    g += `<line x1="${xx}" x2="${xx}" y1="${T+14}" y2="${T+ih}" stroke="${col}" stroke-width="2" stroke-dasharray="4 3"/>`+
+         `<rect x="${xx-6}" y="${T}" width="12" height="${ih}" fill="transparent" data-tip="${tipT}"/>`+
+         `<circle cx="${xx}" cy="${T+8}" r="8" fill="${col}" data-tip="${tipT}"/>`+
+         `<text x="${xx}" y="${T+12}" text-anchor="middle" style="fill:#fff;font-size:10px;font-weight:700;pointer-events:none">${l}</text>`; }
+  g += `</g><text x="${L}" y="${T-1}" dy="-1" style="font-size:10px">ms</text>`;
+  $('grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico latenza, cadute di connessione e interventi" style="touch-action:pan-y;cursor:${vista?'grab':'zoom-in'}">${g}</svg>`;
+  $('zoomInfo').textContent = vista ? `${data(t0)} ${ora(t0)} – ${data(t1)} ${ora(t1)} (${dur(span)})` : '';
+  $('zoomReset').hidden = !vista;
 }
+
+// ---- zoom: rotella / pizzico per ingrandire, trascina per spostarti, doppio clic per tornare ----
+(function(){
+  const box = $('grafico'), MIN = 15*60;
+  const tDa = clientX => { const r = box.querySelector('svg').getBoundingClientRect(), f = (clientX - r.left)/r.width;
+    const [t0,t1] = finestra(); return t0 + (t1-t0) * Math.min(1, Math.max(0, (f*1000-40)/952)); };
+  const limita = (a,b) => { const now = Date.now()/1000, min = (J&&J.serie5m&&J.serie5m.length) ? Math.min(J.serie5m[0][0], (J.segmenti[0]||[now])[0]) : now-7*86400;
+    const s = Math.max(MIN, Math.min(b-a, now - min)); b = Math.min(b, now); a = b - s; if (a < min) { a = min; b = a + s; }
+    vista = (now - b < 60 && s >= ore*3600 - 60) ? null : [a, b]; };
+  const zoom = (fatt, tc) => { const [t0,t1] = finestra(); limita(tc - (tc-t0)*fatt, tc + (t1-tc)*fatt); if (J) grafico(); };
+  box.addEventListener('wheel', e => { if (!J) return; e.preventDefault();
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const [t0,t1] = finestra(), r = box.getBoundingClientRect(); const d = (t1-t0)*e.deltaX/r.width; limita(t0+d, t1+d); grafico(); return; }
+    zoom(Math.exp(e.deltaY*0.002), tDa(e.clientX)); }, {passive:false});
+  // trascina (mouse e un dito) / pizzico (due dita)
+  const pt = new Map(); let base = null;
+  box.addEventListener('pointerdown', e => { if (!J) return; pt.set(e.pointerId, e.clientX); box.setPointerCapture(e.pointerId);
+    base = {v: finestra(), xs: [...pt.values()], w: box.getBoundingClientRect().width}; });
+  box.addEventListener('pointermove', e => { if (!pt.has(e.pointerId) || !base) return; pt.set(e.pointerId, e.clientX);
+    const xs = [...pt.values()], [a,b] = base.v, sp = b-a;
+    if (xs.length >= 2 && base.xs.length >= 2){ const d0 = Math.abs(base.xs[0]-base.xs[1]) || 1, d1 = Math.abs(xs[0]-xs[1]) || 1;
+      const r = box.getBoundingClientRect(), m0 = (base.xs[0]+base.xs[1])/2, f = Math.min(1,Math.max(0,((m0-r.left)/r.width*1000-40)/952)), tc = a + sp*f, k = d0/d1;
+      limita(tc - (tc-a)*k, tc + (b-tc)*k); }
+    else if (xs.length === 1){ const d = -(xs[0]-base.xs[0]) * sp / (base.w*0.952); if (Math.abs(xs[0]-base.xs[0]) < 3) return; limita(a+d, b+d); }
+    tip.style.display = 'none'; grafico(); });
+  const fine = e => { pt.delete(e.pointerId); base = pt.size ? {v: finestra(), xs: [...pt.values()], w: box.getBoundingClientRect().width} : null; };
+  box.addEventListener('pointerup', fine); box.addEventListener('pointercancel', fine);
+  box.addEventListener('dblclick', e => { if (!J) return; if (vista) { vista = null; grafico(); } else zoom(0.4, tDa(e.clientX)); });
+  $('zoomIn').onclick = () => { if (!J) return; const [a,b] = finestra(); zoom(0.5, (a+b)/2); };
+  $('zoomOut').onclick = () => { if (!J) return; const [a,b] = finestra(); zoom(2, (a+b)/2); };
+  $('zoomReset').onclick = () => { vista = null; if (J) grafico(); };
+})();
 
 function giorni(){
   const S = J.segmenti, g = [], d0 = new Date(); d0.setHours(0,0,0,0); const primo = S.length ? S[0][0] : Date.now()/1000;
@@ -628,7 +679,7 @@ $('rStampa').onclick = () => { if (!rDati){ $('rMsg').textContent = 'Nessun dato
 window.addEventListener('afterprint', () => document.body.classList.remove('stampa'));
 
 for (const b of $('tabs').children){ b.classList.toggle('on', +b.dataset.h===ore);
-  b.onclick = () => { ore = +b.dataset.h; try{localStorage.setItem('gest_ore',ore);}catch(e){} for (const c of $('tabs').children) c.classList.toggle('on', c===b); if (J) grafico(); }; }
+  b.onclick = () => { ore = +b.dataset.h; vista = null; try{localStorage.setItem('gest_ore',ore);}catch(e){} for (const c of $('tabs').children) c.classList.toggle('on', c===b); if (J) grafico(); }; }
 carica(); setInterval(carica, 60000);
 </script>
 </body>
