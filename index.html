@@ -235,6 +235,13 @@ document.addEventListener('mousemove', e => { const t = e.target.closest && e.ta
   if (t){ tip.textContent = t.dataset.tip; tip.style.display='block';
     tip.style.left = Math.min(e.clientX+12, innerWidth-tip.offsetWidth-8)+'px'; tip.style.top=(e.clientY+14)+'px'; } else tip.style.display='none'; });
 
+const VISTI = {}; // canale -> {v, t}: ultimo livello confermato dal Mac (t = ora server ntfy, s)
+async function caricaVisti(){ // all'apertura: recupera le conferme degli ultimi 15 min
+  try { const t = await (await fetch(`https://ntfy.sh/${TOPIC}/json?poll=1&since=15m`)).text();
+    for (const riga of t.split('\n')){ if (!riga.trim()) continue; let m, x; try { m = JSON.parse(riga); x = JSON.parse(m.message); } catch(_){ continue; }
+      if (x.tipo==='esito') for (const [k,v] of Object.entries(x.livelli||{})) if (!VISTI[k] || m.time >= VISTI[k].t) VISTI[k] = {v, t:m.time}; }
+  } catch(_){}
+}
 async function carica(){
   try{
     let j;
@@ -242,6 +249,9 @@ async function carica(){
       const url = gh ? `https://raw.githubusercontent.com/${gh.utente}/${gh.repo}/dati/dati.json?t=${Date.now()}` : 'dati.json?t='+Date.now();
       j = await (await fetch(url, {cache:'no-store'})).json();
     }
+    // il file su GitHub arriva in ritardo: tieni i livelli confermati dal Mac dopo la sua generazione
+    j.livelli = j.livelli || {};
+    for (const [k,o] of Object.entries(VISTI)) if (o.t > (j.aggiornato||0)) j.livelli[k] = o.v;
     J = j; disegna();
   } catch(e){ $('stato').textContent = 'Dati non disponibili'; $('stato2').textContent = String(e.message||e); }
 }
@@ -502,9 +512,9 @@ $('pModo').addEventListener('change', () => { modoProg(); progModificato = true;
 // conferme in diretta dal Mac
 try {
   const es = new EventSource(`https://ntfy.sh/${TOPIC}/sse`);
-  es.onmessage = ev => { let x; try { x = JSON.parse(JSON.parse(ev.data).message); } catch(_){ return; }
+  es.onmessage = ev => { let x, m; try { m = JSON.parse(ev.data); x = JSON.parse(m.message); } catch(_){ return; }
     if (x.tipo !== 'esito') return;
-    for (const [k,v] of Object.entries(x.livelli||{})){ if (J){ J.livelli = J.livelli||{}; J.livelli[k] = v; }
+    for (const [k,v] of Object.entries(x.livelli||{})){ VISTI[k] = {v, t:m.time||Date.now()/1000}; if (J){ J.livelli = J.livelli||{}; J.livelli[k] = v; }
       const L = LV[k]; if (L && x.id === L.attesa){ L.attesa = null; L.attivo = false; $('msg').textContent = '✓ ' + x.testo + ' (applicato)'; }
       mostraLivello(k, v); }
     if (x.programma && J){ J.programma = x.programma; if (x.id === progAttesa){ progAttesa = null; progModificato = false; $('pMsg').textContent = '✓ salvato'; } mostraProgramma(); }
@@ -680,7 +690,7 @@ window.addEventListener('afterprint', () => document.body.classList.remove('stam
 
 for (const b of $('tabs').children){ b.classList.toggle('on', +b.dataset.h===ore);
   b.onclick = () => { ore = +b.dataset.h; vista = null; try{localStorage.setItem('gest_ore',ore);}catch(e){} for (const c of $('tabs').children) c.classList.toggle('on', c===b); if (J) grafico(); }; }
-carica(); setInterval(carica, 60000);
+caricaVisti().then(carica); setInterval(carica, 60000);
 </script>
 </body>
 </html>
