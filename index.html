@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestionale Diorama</title>
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --bg:#f5f4f1; --card:#fff; --ink:#1c1c1a; --mute:#6c6b66; --line:#e4e2dd; --grid:#eeece8;
+  --ok:#2e9b59; --ko:#d4443f; --warn:#d99a1e; --off:#cfccc5; --lat:#3972c9; --show:#3972c9; --btn:#1c1c1a; --btnink:#fff;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#131312; --card:#1d1d1b; --ink:#ecebe6; --mute:#9b9990; --line:#2f2e2b; --grid:#272623;
+  --ok:#3fbe72; --ko:#ef605b; --warn:#e8b13a; --off:#45433f; --lat:#6aa4f5; --show:#6aa4f5; --btn:#ecebe6; --btnink:#131312; } }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:21px;margin:0} h2{font-size:15px;margin:0 0 12px}
+.sub{color:var(--mute);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.dot{width:16px;height:16px;border-radius:50%;flex:none;background:var(--off)}
+.dot.ok{background:var(--ok)} .dot.ko{background:var(--ko)} .dot.warn{background:var(--warn)}
+.big .dot{width:20px;height:20px;box-shadow:0 0 0 6px color-mix(in srgb,currentColor 0%,transparent)}
+.big b{font-size:19px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi div{border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.kpi span{display:block;color:var(--mute);font-size:12px} .kpi strong{font-size:19px;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:4px;margin-left:auto}
+.tabs button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--mute);font-size:11px}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mute);margin:8px 0 0}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.giorno{display:grid;grid-template-columns:78px 1fr 50px;gap:8px;align-items:center;margin:6px 0}
+.giorno .d{font-size:12px;color:var(--mute);white-space:nowrap} .giorno .p{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:16px;background:var(--off);border-radius:4px;overflow:hidden}
+.bar.s{height:5px;margin-top:3px;border-radius:3px}
+.bar i{position:absolute;top:0;bottom:0}
+.ore{display:grid;grid-template-columns:78px 1fr 50px;gap:8px;font-size:11px;color:var(--mute)}
+.ore div:nth-child(2){display:flex;justify-content:space-between}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 24px}
+.checks h3{grid-column:1/-1;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 2px;font-weight:600}
+.check{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)}
+.check .dot{width:10px;height:10px;margin-top:5px}
+.check b{font-weight:600;font-size:14px} .check div div{font-size:13px;color:var(--mute)}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.btns button{text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;cursor:pointer}
+.btns button:hover:not(:disabled){border-color:var(--ink)} .btns button:disabled{opacity:.45;cursor:not-allowed}
+.btns button.pericolo{border-color:color-mix(in srgb,var(--ko) 50%,var(--line))}
+.chiave{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chiave input{flex:1;min-width:200px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit}
+.chiave button{border:0;background:var(--btn);color:var(--btnink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+#msg{font-size:13px;margin-top:10px;min-height:18px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top} td:first-child{white-space:nowrap;color:var(--mute);width:1%}
+.tag{display:inline-block;font-size:11px;border-radius:5px;padding:0 6px;margin-right:6px;border:1px solid var(--line);color:var(--mute)}
+.tag.guasto{color:var(--ko);border-color:var(--ko)} .tag.azione{color:var(--ok);border-color:var(--ok)}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:6px;display:none;z-index:9;max-width:280px}
+@media (max-width:520px){ .giorno,.ore{grid-template-columns:52px 1fr 40px} .tabs{margin-left:0} }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1>Gestionale Diorama</h1><span class="sub" id="agg"></span></div>
+
+  <div class="card row big"><div id="dot" class="dot"></div><div><b id="stato">Carico…</b><div class="sub" id="stato2"></div></div></div>
+
+  <div class="card kpi" id="kpi"></div>
+
+  <div class="card">
+    <div class="row"><h2 style="margin:0">Andamento connessione</h2>
+      <div class="tabs" id="tabs"><button data-h="3">3 h</button><button data-h="24" class="on">24 h</button><button data-h="72">3 g</button><button data-h="168">7 g</button></div></div>
+    <div id="grafico" style="margin-top:12px"></div>
+    <div class="leg">
+      <span><i style="background:var(--lat)"></i>latenza (ms, più bassa = meglio)</span>
+      <span><i style="background:var(--ko)"></i>connessione persa (% nei 5 min)</span>
+      <span><i style="background:var(--off)"></i>computer spento / nessun dato</span>
+      <span><i style="background:var(--ok)"></i>intervento automatico</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Giorno per giorno</h2>
+    <div id="giorni"></div>
+    <div class="ore"><div></div><div><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div><div></div></div>
+    <div class="leg"><span><i style="background:var(--ok)"></i>internet ok</span><span><i style="background:var(--ko)"></i>internet assente</span>
+      <span><i style="background:var(--off)"></i>spento / nessun dato</span><span><i style="background:var(--show)"></i>show ok</span><span><i style="background:var(--warn)"></i>show con problemi</span></div>
+  </div>
+
+  <div class="card"><h2>Resoconto</h2><div class="checks" id="checks"></div></div>
+
+  <div class="card">
+    <h2>Comandi</h2>
+    <div class="chiave" id="chiaveBox"><input id="chiave" type="password" placeholder="Chiave (token GitHub) per abilitare i comandi" autocomplete="off"><button id="salvaChiave">Abilita</button></div>
+    <div class="btns" id="btns"></div>
+    <div id="msg" class="sub"></div>
+  </div>
+
+  <div class="card"><h2>Registro</h2><table id="eventi"></table></div>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dur = s => { s=Math.round(s); if(s<60) return s+' s'; const m=Math.round(s/60); if(m<60) return m+' min'; const h=Math.floor(m/60); return h+' h'+(m%60?' '+m%60+' min':''); };
+const ora = t => new Date(t*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+const data = t => new Date(t*1000).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// sorgente dati: su github.io legge il ramo 'dati' del repo; in locale legge dati.json accanto
+const gh = (() => { const h = location.hostname.match(/^([^.]+)\.github\.io$/); const r = location.pathname.split('/').filter(Boolean)[0];
+  return h && r ? {utente:h[1], repo:r} : null; })();
+let chiave = ''; try { chiave = localStorage.getItem('gest_chiave') || ''; } catch(e){}
+let J = null, ore = 24;
+try { ore = +localStorage.getItem('gest_ore') || 24; } catch(e){}
+
+const tip = $('tip');
+document.addEventListener('mousemove', e => { const t = e.target.closest && e.target.closest('[data-tip]');
+  if (t){ tip.textContent = t.dataset.tip; tip.style.display='block';
+    tip.style.left = Math.min(e.clientX+12, innerWidth-tip.offsetWidth-8)+'px'; tip.style.top=(e.clientY+14)+'px'; } else tip.style.display='none'; });
+
+async function carica(){
+  try{
+    let j;
+    if (gh && chiave){
+      const r = await fetch(`https://api.github.com/repos/${gh.utente}/${gh.repo}/contents/dati.json?ref=dati&t=${Date.now()}`,
+        {headers:{Authorization:'Bearer '+chiave, Accept:'application/vnd.github.raw+json'}, cache:'no-store'});
+      if (!r.ok) throw new Error('api '+r.status); j = await r.json();
+    } else {
+      const url = gh ? `https://raw.githubusercontent.com/${gh.utente}/${gh.repo}/dati/dati.json?t=${Date.now()}` : 'dati.json?t='+Date.now();
+      j = await (await fetch(url, {cache:'no-store'})).json();
+    }
+    J = j; disegna();
+  } catch(e){ $('stato').textContent = 'Dati non disponibili'; $('stato2').textContent = String(e.message||e); }
+}
+
+function disegna(){
+  const S = J.segmenti, now = Date.now()/1000, vecchio = now - J.aggiornato, last = S[S.length-1];
+  $('agg').textContent = 'aggiornato ' + data(J.aggiornato) + ' ' + ora(J.aggiornato);
+  const ko = (J.controlli||[]).filter(c => c.ok==='ko');
+  if (vecchio > 15*60){ $('dot').className='dot ko'; $('stato').textContent='Computer non raggiungibile da '+dur(vecchio);
+    $('stato2').textContent='Nessun dato recente: Mac spento, senza internet o bloccato.'; }
+  else if (last && !last[2]){ $('dot').className='dot ko'; $('stato').textContent='Internet assente'; $('stato2').textContent=ko.map(c=>c.nome).join(' · '); }
+  else if (!ko.length && (J.controlli||[]).some(c=>c.nome==='Internet' && c.ok==='warn')){ $('dot').className='dot warn';
+    $('stato').textContent='Internet a singhiozzo'; $('stato2').textContent=(J.controlli.find(c=>c.nome==='Internet')||{}).testo; }
+  else if (ko.length){ $('dot').className='dot warn'; $('stato').textContent='Internet ok · '+ko.length+' problem'+(ko.length>1?'i':'a');
+    $('stato2').textContent=ko.map(c=>c.nome+': '+c.testo).join(' · '); }
+  else { $('dot').className='dot ok'; $('stato').textContent='Tutto funziona'; $('stato2').textContent='Internet, rete dello show, laser, DMX e MadMapper ok'; }
+
+  // KPI
+  const quota = da => { let on=0, ok=0; for (const [s,e,i] of S){ const a=Math.max(s,da), b=Math.min(e,now); if(b>a){ on+=b-a; if(i) ok+=b-a; } } return on?100*ok/on:null; };
+  const ev = interruzioni(S), u24 = ev.filter(x=>x.s>now-86400);
+  const se = (J.serie5m||[]).filter(x=>x[0]>now-86400 && x[2]!=null).map(x=>x[2]);
+  const fmt = v => v==null?'–':(v>=99.95?'100':v.toFixed(v>=99?2:1))+'%';
+  const auto = (J.eventi||[]).filter(e=>e.auto && e.tipo==='azione' && e.t>now-86400).length;
+  $('kpi').innerHTML = [['Internet 24 h',fmt(quota(now-86400))],['Internet 7 giorni',fmt(quota(now-7*86400))],
+    ['Cadute 24 h',u24.filter(x=>x.tipo==='internet').length],['Latenza media 24 h',se.length?Math.round(se.reduce((a,b)=>a+b,0)/se.length)+' ms':'–'],
+    ['Interventi automatici 24 h',auto],['Spegnimenti 24 h',u24.filter(x=>x.tipo==='spento').length]]
+    .map(([a,b])=>`<div><span>${a}</span><strong>${b}</strong></div>`).join('');
+
+  grafico(); giorni(); resoconto(); comandi(); registro(ev);
+}
+
+function grafico(){
+  const now = Date.now()/1000, t0 = now - ore*3600, W = 1000, H = 260, L = 40, R = 8, T = 10, B = 24, iw = W-L-R, ih = H-T-B;
+  const pts = (J.serie5m||[]).filter(p => p[0] >= t0 - 300);
+  const x = t => L + iw*(t-t0)/(now-t0);
+  const vals = pts.map(p=>p[2]).filter(v=>v!=null).sort((a,b)=>a-b);
+  const p95 = vals.length ? vals[Math.floor(vals.length*.97)] : 200;
+  const st = p95 > 300 ? 200 : 100; const ymax = Math.max(200, Math.ceil(p95*1.2/st)*st);
+  const y = v => T + ih - ih*Math.min(v,ymax)/ymax;
+  let g = '';
+  // griglia
+  for (let k=0;k<=4;k++){ const v = ymax*k/4, yy = y(v);
+    g += `<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="${css('--grid')}"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${Math.round(v)}</text>`; }
+  // assi tempo
+  const passo = ore<=3?1800: ore<=24?3*3600: ore<=72?12*3600: 86400;
+  let tt = Math.ceil(t0/passo)*passo; const off = new Date().getTimezoneOffset()*60;
+  if (passo>=3600) tt = Math.ceil((t0-off)/passo)*passo + off;
+  for (; tt<now; tt+=passo){ const xx = x(tt);
+    g += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${T+ih}" stroke="${css('--grid')}"/>`+
+         `<text x="${xx}" y="${H-6}" text-anchor="middle">${passo>=86400?data(tt):(passo>=43200?data(tt).split(' ').slice(1).join(' ')+' '+ora(tt):ora(tt))}</text>`; }
+  // spento / nessun dato
+  const S = J.segmenti; let prev = t0;
+  const vuoti = []; for (const [s,e] of S){ if (e < t0) continue; if (s > prev + 120) vuoti.push([prev, s]); prev = Math.max(prev, e); }
+  if (now - prev > 120) vuoti.push([prev, now]);
+  for (const [a,b] of vuoti) g += `<rect x="${x(Math.max(a,t0))}" y="${T}" width="${Math.max(1,x(b)-x(Math.max(a,t0)))}" height="${ih}" fill="${css('--off')}" opacity=".55" data-tip="${esc(ora(a)+'–'+ora(b)+' · computer spento o nessun dato ('+dur(b-a)+')')}"/>`;
+  // perdita %: barre rosse dall'alto
+  const bw = Math.max(1.5, iw*300/(now-t0));
+  for (const p of pts) if (p[1]>0){ const hh = ih*p[1]/100;
+    g += `<rect x="${x(p[0])}" y="${T}" width="${bw}" height="${Math.max(3,hh)}" fill="${css('--ko')}" opacity=".85" data-tip="${esc(ora(p[0])+' · connessione persa '+p[1]+'% del tempo'+(p[2]!=null?' · latenza '+p[2]+' ms':''))}"/>`; }
+  // latenza: area + linea, spezzata sui buchi
+  let path = '', area = '', run = [];
+  const chiudi = () => { if (run.length){ path += 'M'+run.map(q=>q.join(',')).join('L');
+    area += `M${run[0][0]},${T+ih}L`+run.map(q=>q.join(',')).join('L')+`L${run[run.length-1][0]},${T+ih}Z`; } run=[]; };
+  for (let i=0;i<pts.length;i++){ const p = pts[i];
+    if (p[2]==null || (i && p[0]-pts[i-1][0] > 900)) chiudi();
+    if (p[2]!=null) run.push([x(p[0]+150).toFixed(1), y(p[2]).toFixed(1)]); }
+  chiudi();
+  g += `<path d="${area}" fill="${css('--lat')}" opacity=".15"/><path d="${path}" fill="none" stroke="${css('--lat')}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  // interventi automatici
+  for (const e of (J.eventi||[])) if (e.tipo==='azione' && e.t>t0){ const xx = x(e.t);
+    g += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${T+ih}" stroke="${css(e.auto?'--ok':'--mute')}" stroke-width="2" stroke-dasharray="4 3"/>`+
+         `<circle cx="${xx}" cy="${T+6}" r="6" fill="${css(e.auto?'--ok':'--mute')}" data-tip="${esc(ora(e.t)+' · '+e.testo)}"/>`; }
+  // hover: zone invisibili per tooltip della latenza
+  for (const p of pts) if (p[2]!=null && !p[1]) g += `<rect x="${x(p[0])}" y="${T}" width="${bw}" height="${ih}" fill="transparent" data-tip="${esc(ora(p[0])+' · latenza media '+p[2]+' ms, max '+p[3]+' ms')}"/>`;
+  g += `<text x="${L}" y="${T-1}" dy="-1" style="font-size:10px">ms</text>`;
+  $('grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico latenza e cadute di connessione">${g}</svg>`;
+}
+
+function giorni(){
+  const S = J.segmenti, g = [], d0 = new Date(); d0.setHours(0,0,0,0); const primo = S.length ? S[0][0] : Date.now()/1000;
+  for (let k=0;k<14;k++){ const d=new Date(d0); d.setDate(d0.getDate()-k); const a=d.getTime()/1000; const dn=new Date(d); dn.setDate(d.getDate()+1); const b=dn.getTime()/1000;
+    if (b < primo) break; let h='', s2='', on=0, ok=0;
+    for (const [s,e,i,sn,mm] of S){ const x=Math.max(s,a), y=Math.min(e,b); if (y<=x) continue; on+=y-x; if(i) ok+=y-x;
+      const L=(100*(x-a)/(b-a)).toFixed(3), W=(100*(y-x)/(b-a)).toFixed(3);
+      const t=`${ora(x)}–${ora(y)} · internet ${i?'ok':'assente'} · ShowNET ${sn?'ok':'no'} · MadMapper ${mm?'aperto':'chiuso'}`;
+      h+=`<i style="left:${L}%;width:${W}%;background:var(--${i?'ok':'ko'})" data-tip="${t}"></i>`;
+      s2+=`<i style="left:${L}%;width:${W}%;background:var(--${sn&&mm?'show':'warn'})" data-tip="${t}"></i>`; }
+    g.push(`<div class="giorno"><div class="d">${k===0?'oggi':data(a)}</div><div><div class="bar">${h}</div><div class="bar s">${s2}</div></div><div class="p">${on?(100*ok/on).toFixed(ok===on?0:1)+'%':'–'}</div></div>`); }
+  $('giorni').innerHTML = g.join('');
+}
+
+function resoconto(){
+  const nomi = {rete:'Rete e internet', show:'Show', mac:'Computer'};
+  let h = '', gr = '';
+  for (const c of (J.controlli||[])){ if (c.gruppo!==gr){ gr=c.gruppo; h+=`<h3>${nomi[gr]||gr}</h3>`; }
+    h += `<div class="check"><span class="dot ${c.ok}"></span><div><b>${esc(c.nome)}</b><div>${esc(c.testo)}</div></div></div>`; }
+  $('checks').innerHTML = h;
+}
+
+const PERICOLO = ['riavvia_mac','madmapper','router_riavvia'];
+function comandi(){
+  $('chiaveBox').style.display = chiave ? 'none' : 'flex';
+  $('btns').innerHTML = Object.entries(J.azioni||{}).map(([k,v]) =>
+    `<button data-az="${k}" class="${PERICOLO.includes(k)?'pericolo':''}" ${chiave&&gh?'':'disabled'}>${esc(v)}</button>`).join('');
+  if (!gh) $('msg').textContent = 'Pagina locale: i comandi funzionano dalla pagina online.';
+  else if (!chiave) $('msg').textContent = 'Chi non ha la chiave vede lo stato ma non può dare comandi.';
+}
+$('btns').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-az]'); if (!b || b.disabled) return;
+  const az = b.dataset.az, nome = J.azioni[az];
+  if (!confirm(nome + '?' + (PERICOLO.includes(az) ? '\n\nAttenzione: può interrompere lo show per qualche istante.' : ''))) return;
+  $('msg').textContent = 'Invio…';
+  try {
+    const api = `https://api.github.com/repos/${gh.utente}/${gh.repo}/contents/comandi.json`;
+    const h = {Authorization:'Bearer '+chiave, Accept:'application/vnd.github+json'};
+    let sha; const g = await fetch(api+'?ref=dati&t='+Date.now(), {headers:h, cache:'no-store'}); if (g.ok) sha = (await g.json()).sha;
+    const corpo = {azione:az, id:Math.random().toString(36).slice(2), quando:Date.now()};
+    const r = await fetch(api, {method:'PUT', headers:h, body:JSON.stringify({message:'comando '+az, branch:'dati', sha,
+      content:btoa(unescape(encodeURIComponent(JSON.stringify(corpo))))})});
+    if (!r.ok) throw new Error('GitHub ha risposto '+r.status+(r.status===401?' (chiave non valida)':''));
+    $('msg').textContent = '✓ Inviato: il Mac lo esegue entro 30 secondi. L\'esito comparirà nel Registro.';
+    let n=0; const iv = setInterval(()=>{ carica(); if(++n>8) clearInterval(iv); }, 15000);
+  } catch(err){ $('msg').textContent = 'Non inviato: ' + err.message; }
+});
+$('salvaChiave').onclick = () => { chiave = $('chiave').value.trim(); try{ localStorage.setItem('gest_chiave', chiave); }catch(e){} carica(); };
+
+function interruzioni(S){ const out=[]; let cur=null;
+  for (let k=0;k<S.length;k++){ const [s,e,i]=S[k];
+    if (k>0 && s>S[k-1][1]) { if(cur){out.push(cur);cur=null;} out.push({tipo:'spento', s:S[k-1][1], e:s}); }
+    if (!i){ if(!cur) cur={tipo:'internet', s, e}; else cur.e=e; } else if (cur){ out.push(cur); cur=null; } }
+  if (cur){ cur.e=null; out.push(cur); } return out; }
+
+function registro(ev){
+  const righe = [];
+  for (const x of ev.slice(-40)) righe.push({t:x.s, tag:x.tipo==='spento'?'spento':'caduta', cls:'guasto',
+    testo:(x.tipo==='spento'?'Computer spento o senza dati':'Internet assente')+' · '+(x.e?dur(x.e-x.s):'in corso')});
+  for (const e of (J.eventi||[])) righe.push({t:e.t, tag:e.auto?'automatico':e.tipo, cls:e.tipo, testo:e.testo});
+  righe.sort((a,b)=>b.t-a.t);
+  $('eventi').innerHTML = righe.slice(0,40).map(r=>`<tr><td>${data(r.t)} ${ora(r.t)}</td><td><span class="tag ${r.cls}">${esc(r.tag)}</span>${esc(r.testo)}</td></tr>`).join('')
+    || '<tr><td class="sub">Nessun evento.</td></tr>';
+}
+
+for (const b of $('tabs').children){ b.classList.toggle('on', +b.dataset.h===ore);
+  b.onclick = () => { ore = +b.dataset.h; try{localStorage.setItem('gest_ore',ore);}catch(e){} for (const c of $('tabs').children) c.classList.toggle('on', c===b); if (J) grafico(); }; }
+carica(); setInterval(carica, 60000);
+</script>
+</body>
+</html>
